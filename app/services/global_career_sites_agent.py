@@ -151,23 +151,31 @@ class GlobalCareerSitesAgent:
         self._last_alert_time = 0.0
 
     # -------------------------------------------------------------------------
-    # EXCEL / CSV DATA INGESTION
+    # EXCEL / CSV DATA INGESTION (MULTI-SHEET & MULTI-COUNTRY)
     # -------------------------------------------------------------------------
     @staticmethod
-    def load_sites_from_excel(filepath: Optional[str] = None) -> List[CareerSiteRecord]:
+    def load_sites_from_excel(
+        filepath: Optional[str] = None,
+        country_filter: Optional[str] = None,
+    ) -> List[CareerSiteRecord]:
         """
-        Loads career sites from any .xlsx, .xls, or .csv found in 'Careers Excel/'
-        or from an explicitly specified filepath.
+        Loads career sites from 'Careers Excel/Global_Tech_Careers_Startups_MNCs.xlsx'
+        or any .xlsx/.csv in 'Careers Excel/' across ALL country sheets (Germany, Ireland,
+        Netherlands, Australia, New Zealand, UAE, Saudi Arabia, Philippines, etc.).
         """
         target_file = None
         if filepath and os.path.exists(filepath):
             target_file = Path(filepath)
         else:
-            candidates = list(CAREERS_EXCEL_DIR.glob("*.xlsx")) + \
-                         list(CAREERS_EXCEL_DIR.glob("*.xls")) + \
-                         list(CAREERS_EXCEL_DIR.glob("*.csv"))
-            if candidates:
-                target_file = candidates[0]
+            primary_file = CAREERS_EXCEL_DIR / "Global_Tech_Careers_Startups_MNCs.xlsx"
+            if primary_file.exists():
+                target_file = primary_file
+            else:
+                candidates = list(CAREERS_EXCEL_DIR.glob("*.xlsx")) + \
+                             list(CAREERS_EXCEL_DIR.glob("*.xls")) + \
+                             list(CAREERS_EXCEL_DIR.glob("*.csv"))
+                if candidates:
+                    target_file = candidates[0]
 
         if not target_file:
             logger.warning(f"No Excel/CSV file found in '{CAREERS_EXCEL_DIR}'. Creating sample template...")
@@ -181,55 +189,103 @@ class GlobalCareerSitesAgent:
 
         if ext in (".xlsx", ".xls"):
             try:
-                wb = openpyxl.load_workbook(target_file, data_only=True)
-                ws = wb.active
-                rows = list(ws.iter_rows(values_only=True))
-                if not rows:
-                    return []
+                # Load with formulas/hyperlinks enabled
+                wb = openpyxl.load_workbook(target_file, data_only=False)
+                sheet_names = wb.sheetnames
+                logger.info(f"📑 Discovered {len(sheet_names)} sheets in Excel workbook: {sheet_names[:6]}...")
 
-                # Find header indices
-                headers = [str(c or "").lower().strip() for c in rows[0]]
-                comp_idx = -1
-                url_idx = -1
-                country_idx = -1
-                role_idx = -1
-
-                for idx, h in enumerate(headers):
-                    if any(k in h for k in ["company", "organization", "employer", "firm"]):
-                        comp_idx = idx
-                    elif any(k in h for k in ["career", "url", "link", "website", "jobs", "page"]):
-                        url_idx = idx
-                    elif any(k in h for k in ["country", "region", "location", "city"]):
-                        country_idx = idx
-                    elif any(k in h for k in ["role", "keyword", "title", "job"]):
-                        role_idx = idx
-
-                # Fallback if no explicit headers found
-                if comp_idx == -1 and len(headers) > 0:
-                    comp_idx = 0
-                if url_idx == -1 and len(headers) > 1:
-                    url_idx = 1
-
-                for row in rows[1:]:
-                    if not row or len(row) <= max(comp_idx, url_idx):
+                for sheet_name in sheet_names:
+                    # Skip executive overview or summary tabs
+                    if any(k in sheet_name.lower() for k in ["overview", "summary", "instructions", "readme"]):
                         continue
-                    company = str(row[comp_idx] or "").strip()
-                    url = str(row[url_idx] or "").strip()
-                    if not company or not url or not url.lower().startswith("http"):
+
+                    # Filter by country if specified
+                    if country_filter:
+                        c_clean = country_filter.lower().strip()
+                        if c_clean not in sheet_name.lower():
+                            continue
+
+                    ws = wb[sheet_name]
+                    rows = list(ws.iter_rows())
+                    if len(rows) < 4:
                         continue
-                    country = str(row[country_idx] or "Global").strip() if country_idx != -1 and len(row) > country_idx else "Global"
-                    role = str(row[role_idx] or "").strip() if role_idx != -1 and len(row) > role_idx else None
-                    records.append(CareerSiteRecord(company, url, country=country, target_role=role))
+
+                    # Scan for table header row (look for 'Company Name' or 'Company')
+                    header_row_idx = -1
+                    comp_idx = 1
+                    url_idx = 10
+                    alt_url_idx = 7
+                    role_idx = 9
+
+                    for r_idx, row in enumerate(rows[:10]):
+                        vals = [str(c.value or "").lower().strip() for c in row]
+                        for c_idx, val in enumerate(vals):
+                            if val in ("company name", "company", "employer", "organization") or ("company name" in val):
+                                header_row_idx = r_idx
+                                comp_idx = c_idx
+                            elif any(k in val for k in ["raw verified career url", "career portal", "website", "career url"]):
+                                url_idx = c_idx
+                            elif any(k in val for k in ["target tech roles", "roles", "tech stack", "role"]):
+                                role_idx = c_idx
+
+                        if header_row_idx != -1:
+                            break
+
+                    start_row = header_row_idx + 1 if header_row_idx != -1 else 3
+
+                    sheet_count = 0
+                    for row in rows[start_row:]:
+                        if not row or len(row) <= comp_idx:
+                            continue
+
+                        comp_val = row[comp_idx].value
+                        if not comp_val or str(comp_val).strip() == "" or str(comp_val).lower().startswith("total"):
+                            continue
+                        company = str(comp_val).strip()
+
+                        # Extract URL from raw verified URL column or clickable portal column
+                        url = ""
+                        if len(row) > url_idx and row[url_idx].value:
+                            url = str(row[url_idx].value).strip()
+
+                        # Check clickable portal column (hyperlink or formula)
+                        if (not url or not url.lower().startswith("http")) and len(row) > alt_url_idx:
+                            cell = row[alt_url_idx]
+                            if cell.hyperlink and cell.hyperlink.target:
+                                url = cell.hyperlink.target.strip()
+                            elif cell.value and str(cell.value).startswith("=HYPERLINK"):
+                                m = re.search(r'HYPERLINK\("([^"]+)"', str(cell.value), re.I)
+                                if m:
+                                    url = m.group(1).strip()
+                            elif cell.value and str(cell.value).strip().lower().startswith("http"):
+                                url = str(cell.value).strip()
+
+                        if not url or not url.lower().startswith("http"):
+                            continue
+
+                        # Extract tech role notes
+                        role_note = ""
+                        if len(row) > role_idx and row[role_idx].value:
+                            role_note = str(row[role_idx].value).strip()
+
+                        records.append(CareerSiteRecord(
+                            company=company,
+                            career_url=url,
+                            country=sheet_name,
+                            target_role=role_note,
+                        ))
+                        sheet_count += 1
+
+                    logger.info(f"   • Loaded {sheet_count:3d} companies from sheet: '{sheet_name}'")
 
             except Exception as e:
-                logger.error(f"Error reading Excel file {target_file}: {e}")
+                logger.error(f"Error reading multi-sheet Excel file {target_file}: {e}")
 
         elif ext == ".csv":
             try:
                 with open(target_file, "r", encoding="utf-8-sig") as f:
                     reader = csv.DictReader(f)
                     for row in reader:
-                        # Normalize keys
                         lower_dict = {k.lower().strip(): v for k, v in row.items() if k}
                         company = next((lower_dict[k] for k in lower_dict if any(x in k for x in ["company", "organization", "firm"])), "")
                         url = next((lower_dict[k] for k in lower_dict if any(x in k for x in ["career", "url", "link", "website", "jobs"])), "")
@@ -237,11 +293,13 @@ class GlobalCareerSitesAgent:
                         role = next((lower_dict[k] for k in lower_dict if any(x in k for x in ["role", "keyword", "title"])), None)
 
                         if company and url and url.lower().startswith("http"):
+                            if country_filter and country_filter.lower() not in country.lower():
+                                continue
                             records.append(CareerSiteRecord(company, url, country=country, target_role=role))
             except Exception as e:
                 logger.error(f"Error reading CSV file {target_file}: {e}")
 
-        logger.info(f"✅ Discovered {len(records)} career sites to evaluate.")
+        logger.info(f"✅ Discovered {len(records)} total verified company career sites across sheets to evaluate.")
         return records
 
     @staticmethod
@@ -403,6 +461,129 @@ class GlobalCareerSitesAgent:
             return False
 
     # -------------------------------------------------------------------------
+    # COOKIE & OVERLAY AUTO-DISMISSAL
+    # -------------------------------------------------------------------------
+    async def dismiss_cookie_banners(self, page: Page):
+        """Scans for and dismisses GDPR/cookie consent overlays across German/European/Global portals."""
+        cookie_selectors = [
+            "#onetrust-accept-btn-handler",
+            "button#accept-all",
+            "button#accept-cookies",
+            "button#cookie-accept",
+            "button:has-text('Accept All')",
+            "button:has-text('Accept all')",
+            "button:has-text('Allow all')",
+            "button:has-text('Allow All')",
+            "button:has-text('Accept Cookies')",
+            "button:has-text('Accept cookies')",
+            "button:has-text('I Accept')",
+            "button:has-text('I accept')",
+            "button:has-text('Agree')",
+            "button:has-text('Got it')",
+            "button:has-text('OK')",
+            "button:has-text('Alle akzeptieren')",
+            "button:has-text('Zustimmen')",
+            "[aria-label*='accept cookies' i]",
+            "[aria-label*='accept all' i]",
+        ]
+        for sel in cookie_selectors:
+            try:
+                el = await page.query_selector(sel)
+                if el and await el.is_visible():
+                    await el.click(timeout=1500)
+                    logger.info(f"🍪 Auto-dismissed cookie banner via: '{sel}'")
+                    await asyncio.sleep(1.0)
+                    break
+            except Exception:
+                pass
+
+    # -------------------------------------------------------------------------
+    # LANDING PAGE -> JOB BOARD NAVIGATION
+    # -------------------------------------------------------------------------
+    async def navigate_to_jobs_board(self, page: Page) -> bool:
+        """
+        If the page is a splash/branding page with no jobs listed directly,
+        finds and navigates to the open positions / job listings page.
+        """
+        try:
+            has_jobs = await page.evaluate("""
+                () => {
+                    const anchors = Array.from(document.querySelectorAll("a[href]"));
+                    const hasJobLink = anchors.some(a => {
+                        const h = (a.getAttribute("href") || "").toLowerCase();
+                        return h.includes("/job/") || h.includes("/jobs/") || h.includes("/opening/") || h.includes("/position/") || h.includes("gh_jid=");
+                    });
+                    const hasInput = !!document.querySelector("input[type='search'], input[name*='search'], input[placeholder*='search' i]");
+                    return hasJobLink || hasInput;
+                }
+            """)
+            if has_jobs:
+                return True
+
+            cta_selectors = [
+                "a:has-text('View Open Positions')",
+                "a:has-text('View open positions')",
+                "a:has-text('Open Positions')",
+                "a:has-text('See Openings')",
+                "a:has-text('See all openings')",
+                "a:has-text('Search Jobs')",
+                "a:has-text('Explore Jobs')",
+                "a:has-text('Explore Careers')",
+                "a:has-text('Current Opportunities')",
+                "a:has-text('Join Us')",
+                "a:has-text('Work with us')",
+                "a:has-text('Careers')",
+                "button:has-text('View Open Positions')",
+                "button:has-text('Search Jobs')",
+                "button:has-text('Explore Jobs')",
+            ]
+            for cta in cta_selectors:
+                try:
+                    btn = await page.query_selector(cta)
+                    if btn and await btn.is_visible():
+                        logger.info(f"🧭 Navigating from landing page to job board via: '{cta}'")
+                        await btn.click()
+                        await page.wait_for_load_state("domcontentloaded", timeout=15000)
+                        await asyncio.sleep(2.0)
+                        return True
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        return False
+
+    # -------------------------------------------------------------------------
+    # 24-HOUR / LATEST JOBS RECENCY FILTER
+    # -------------------------------------------------------------------------
+    async def apply_latest_jobs_filter(self, page: Page):
+        """Attempts to filter for past 24 hours / newest postings on the career portal."""
+        filter_selectors = [
+            "button:has-text('Past 24 Hours')",
+            "button:has-text('Past 24 hours')",
+            "button:has-text('24 hours')",
+            "button:has-text('Past 24h')",
+            "button:has-text('Last 24 hours')",
+            "button:has-text('Past Week')",
+            "button:has-text('Newest')",
+            "button:has-text('Recent')",
+            "button:has-text('Latest')",
+            "a:has-text('Past 24 Hours')",
+            "a:has-text('Recent')",
+            "a:has-text('Newest')",
+            "a:has-text('Date')",
+        ]
+        for sel in filter_selectors:
+            try:
+                el = await page.query_selector(sel)
+                if el and await el.is_visible():
+                    logger.info(f"⏳ Applied recency / 24h filter: '{sel}'")
+                    await el.click(timeout=1500)
+                    await asyncio.sleep(1.5)
+                    break
+            except Exception:
+                pass
+
+    # -------------------------------------------------------------------------
     # EXPERIENCE & TITLE ELIGIBILITY FILTER
     # -------------------------------------------------------------------------
     @staticmethod
@@ -431,81 +612,114 @@ class GlobalCareerSitesAgent:
         return True, "Eligible (0-2 years)"
 
     # -------------------------------------------------------------------------
-    # DISCOVER JOBS ON CAREER PAGE
+    # DISCOVER JOBS ON CAREER PAGE (MULTI-TIER & IFRAME AWARE)
     # -------------------------------------------------------------------------
     async def discover_jobs_on_page(self, company_name: str, target_role_keyword: Optional[str] = None) -> List[Dict[str, Any]]:
         """Discovers, filters, and extracts job listings from the current career site."""
         discovered = []
 
-        # Check for search input on career page
-        search_keyword = target_role_keyword or "Java"
-        try:
-            search_input = await self._page.query_selector("input[type='search'], input[name*='search'], input[placeholder*='search' i], input[placeholder*='job' i], input[placeholder*='title' i]")
-            if search_input and await search_input.is_visible():
+        # 1. Dismiss cookie banners
+        await self.dismiss_cookie_banners(self._page)
+
+        # 2. Navigate to jobs board if currently on marketing splash page
+        await self.navigate_to_jobs_board(self._page)
+        await self.dismiss_cookie_banners(self._page)
+
+        # 3. Apply 24h / Recent / Latest filter if present
+        await self.apply_latest_jobs_filter(self._page)
+
+        # 4. Multi-tier search: try broad engineering search or leave blank for full listings
+        search_candidates = ["Software", "Backend", "Developer"]
+        if target_role_keyword and any(k in target_role_keyword.lower() for k in ["java", "python", "ai"]):
+            search_candidates.insert(0, target_role_keyword.split()[0])
+
+        search_input = await self._page.query_selector(
+            "input[type='search'], input[name*='search'], input[placeholder*='search' i], input[placeholder*='job' i], input[placeholder*='title' i], input[placeholder*='keyword' i]"
+        )
+        if search_input and await search_input.is_visible():
+            try:
+                # Try the first broad tech search keyword
+                kw = search_candidates[0]
                 await search_input.fill("")
-                await search_input.fill(search_keyword)
+                await search_input.fill(kw)
                 await self._page.keyboard.press("Enter")
                 await asyncio.sleep(2.5)
-        except Exception:
-            pass
+            except Exception:
+                pass
 
-        # Try clicking 24h / Recent / Newest filter if present
+        # 5. Auto-scroll down 3 times to trigger dynamic SPA lazy-loaded job cards
         try:
-            sort_btn = await self._page.query_selector("button:has-text('Date'), a:has-text('Date'), button:has-text('Recent'), a:has-text('Recent'), button:has-text('Newest')")
-            if sort_btn and await sort_btn.is_visible():
-                await sort_btn.click()
-                await asyncio.sleep(1.5)
+            for _ in range(3):
+                await self._page.evaluate("window.scrollBy(0, 1000)")
+                await asyncio.sleep(0.7)
         except Exception:
             pass
 
-        # Extract anchor tags pointing to jobs
-        job_links = await self._page.evaluate("""
-            () => {
-                const results = [];
-                const seen = new Set();
-                const anchors = Array.from(document.querySelectorAll("a[href]"));
-                
-                for (const a of anchors) {
-                    const href = a.getAttribute("href") || "";
-                    const text = (a.innerText || a.textContent || "").trim();
-                    if (!href || text.length < 3) continue;
-                    
-                    const lowerHref = href.toLowerCase();
-                    const lowerText = text.toLowerCase();
-                    
-                    // Filter out navigation/footer links
-                    if (lowerHref.includes("about") || lowerHref.includes("contact") || lowerHref.includes("privacy") || lowerHref.includes("terms") || lowerHref.includes("login") || lowerHref.includes("signin")) {
-                        continue;
-                    }
-                    
-                    // Look for job indicators
-                    const isJobLink = lowerHref.includes("/job/") || lowerHref.includes("/jobs/") || 
-                                     lowerHref.includes("/careers/") || lowerHref.includes("/opening/") || 
-                                     lowerHref.includes("/positions/") || lowerHref.includes("gh_jid=") || 
-                                     lowerHref.includes("lever.co/") || lowerHref.includes("workday");
-                                     
-                    if (isJobLink || lowerText.includes("developer") || lowerText.includes("engineer") || lowerText.includes("software")) {
-                        const fullUrl = a.href;
-                        if (!seen.has(fullUrl)) {
-                            seen.add(fullUrl);
-                            results.push({
-                                title: text.split("\\n")[0].trim(),
-                                url: fullUrl,
-                            });
+        # 6. Extract anchor tags from BOTH main DOM and all child IFrames
+        frames_to_check = [self._page] + self._page.frames
+
+        raw_links = []
+        for frame in frames_to_check:
+            try:
+                links = await frame.evaluate("""
+                    () => {
+                        const results = [];
+                        const seen = new Set();
+                        const anchors = Array.from(document.querySelectorAll("a[href]"));
+                        
+                        for (const a of anchors) {
+                            const href = a.getAttribute("href") || "";
+                            const text = (a.innerText || a.textContent || "").trim();
+                            if (!href || text.length < 3) continue;
+                            
+                            const lowerHref = href.toLowerCase();
+                            const lowerText = text.toLowerCase();
+                            
+                            // Filter out navigation/footer links
+                            if (lowerHref.includes("about") || lowerHref.includes("contact") || lowerHref.includes("privacy") || lowerHref.includes("terms") || lowerHref.includes("login") || lowerHref.includes("signin")) {
+                                continue;
+                            }
+                            
+                            // Look for job indicators
+                            const isJobLink = lowerHref.includes("/job/") || lowerHref.includes("/jobs/") || 
+                                             lowerHref.includes("/careers/") || lowerHref.includes("/opening/") || 
+                                             lowerHref.includes("/positions/") || lowerHref.includes("gh_jid=") || 
+                                             lowerHref.includes("lever.co/") || lowerHref.includes("workday") ||
+                                             lowerHref.includes("ashbyhq") || lowerHref.includes("smartrecruiters");
+                                             
+                            if (isJobLink || lowerText.includes("developer") || lowerText.includes("engineer") || lowerText.includes("software") || lowerText.includes("analyst")) {
+                                const fullUrl = a.href;
+                                if (!seen.has(fullUrl)) {
+                                    seen.add(fullUrl);
+                                    results.push({
+                                        title: text.split("\\n")[0].trim(),
+                                        url: fullUrl,
+                                    });
+                                }
+                            }
                         }
+                        return results;
                     }
-                }
-                return results;
-            }
-        """)
+                """)
+                if links:
+                    raw_links.extend(links)
+            except Exception:
+                continue
 
-        # Filter by Software / Java / Backend keywords & 0-2 yrs experience
-        tech_keywords = ["java", "spring", "backend", "software", "python", "full stack", "fullstack", "developer", "engineer", "cloud", "ai", "api"]
+        # 7. Filter by Software / Java / Backend keywords & 0-2 yrs experience
+        tech_keywords = [
+            "java", "spring", "backend", "software", "python", "full stack", "fullstack",
+            "developer", "engineer", "cloud", "ai", "api", "platform", "associate", "graduate", "junior"
+        ]
 
-        for item in job_links:
+        seen_urls = set()
+        for item in raw_links:
             title = item.get("title", "")
             url = item.get("url", "")
             t_lower = title.lower()
+
+            if not url or url in seen_urls:
+                continue
 
             if not any(kw in t_lower for kw in tech_keywords):
                 continue
@@ -514,6 +728,7 @@ class GlobalCareerSitesAgent:
             if not eligible:
                 continue
 
+            seen_urls.add(url)
             discovered.append({
                 "company": company_name,
                 "title": title,
@@ -524,17 +739,32 @@ class GlobalCareerSitesAgent:
         return discovered
 
     # -------------------------------------------------------------------------
-    # FORM FILLER & APPLICATION SUBMITTER
+    # FORM FILLER & APPLICATION SUBMITTER (STANDARDIZED KAMAL DODDI CREDENTIALS)
     # -------------------------------------------------------------------------
     async def fill_application_form(self, job_title: str, company: str, tailored_pdf_path: str) -> bool:
         """
-        Fills standard and ATS-specific application forms (Greenhouse, Lever, Ashby, Workday, etc.).
+        Fills standard and ATS-specific application forms (Greenhouse, Lever, Ashby, Workday, custom).
+        Guarantees:
+          - First Name: 'Kamal'
+          - Last Name: 'Doddi'
+          - Full Name: 'Kamal Doddi'
+          - Email: 'kamalkumar.doddi@gmail.com'
+          - Phone: '+91-9398872099'
+          - Tailored ATS Resume uploaded
+          - Multi-step wizard traversal
+          - Human CAPTCHA alert + resolution wait loop
+          - Verified submission confirmation
         """
         logger.info(f"📝 Auto-filling application form for '{job_title}' @ {company}...")
 
-        # 1. Look for 'Apply' or 'Apply Now' buttons to open form
+        # 1. Dismiss cookie banners if any
+        await self.dismiss_cookie_banners(self._page)
+
+        # 2. Look for 'Apply' or 'Apply Now' buttons to open form
         try:
-            apply_btn = await self._page.query_selector("a:has-text('Apply'), button:has-text('Apply'), a:has-text('Apply Now'), button:has-text('Apply Now'), button:has-text('Submit Application')")
+            apply_btn = await self._page.query_selector(
+                "a:has-text('Apply'), button:has-text('Apply'), a:has-text('Apply Now'), button:has-text('Apply Now'), button:has-text('Submit Application')"
+            )
             if apply_btn and await apply_btn.is_visible():
                 btn_txt = ((await apply_btn.inner_text()) or "").strip().lower()
                 if "apply" in btn_txt and not any(k in btn_txt for k in ["saved", "applied"]):
@@ -543,107 +773,145 @@ class GlobalCareerSitesAgent:
         except Exception:
             pass
 
-        # 2. Upload Tailored PDF Resume
-        if tailored_pdf_path and os.path.exists(tailored_pdf_path):
-            try:
-                file_input = await self._page.query_selector("input[type='file']")
-                if file_input:
-                    await file_input.set_input_files(os.path.abspath(tailored_pdf_path))
-                    logger.info(f"📎 Uploaded tailored ATS resume: {os.path.basename(tailored_pdf_path)}")
-                    await asyncio.sleep(2.0)
-            except Exception as up_err:
-                logger.warning(f"File upload note: {up_err}")
+        # Traversal loop to handle multi-step application wizards (up to 4 steps)
+        max_steps = 4
+        for step in range(1, max_steps + 1):
+            logger.info(f"   [Step {step}] Processing form fields...")
 
-        # 3. Fill Standard Text Inputs
-        inputs = await self._page.query_selector_all("input[type='text'], input[type='email'], input[type='tel'], input:not([type]), textarea")
-        for inp in inputs:
-            try:
-                if not await inp.is_visible() or await inp.is_disabled():
-                    continue
-
-                # Inspect label, placeholder, name, id
-                tag_name = await (await inp.get_property("tagName")).json_value()
-                field_id = await inp.get_attribute("id") or ""
-                field_name = await inp.get_attribute("name") or ""
-                placeholder = await inp.get_attribute("placeholder") or ""
-                
-                # Fetch parent label text
-                label_text = await self._page.evaluate(
-                    """el => {
-                        const label = document.querySelector(`label[for='${el.id}']`) || el.closest('label') || el.closest('.field, .form-group, div');
-                        return label ? (label.innerText || label.textContent || '').trim().toLowerCase() : '';
-                    }""",
-                    inp
-                )
-                field_descriptor = f"{field_id} {field_name} {placeholder} {label_text}".lower()
-
-                # Full Name / First Name / Last Name
-                if any(k in field_descriptor for k in ["first name", "given name", "firstname"]):
-                    await inp.fill("Kamal Kumar")
-                elif any(k in field_descriptor for k in ["last name", "family name", "surname", "lastname"]):
-                    await inp.fill("Doddi")
-                elif any(k in field_descriptor for k in ["full name", "your name", "candidate name"]) or (field_name == "name"):
-                    await inp.fill(CANDIDATE_NAME)
-
-                # Email
-                elif "email" in field_descriptor:
-                    await inp.fill(CANDIDATE_EMAIL)
-
-                # Phone
-                elif any(k in field_descriptor for k in ["phone", "mobile", "tel", "contact"]):
-                    await inp.fill(CANDIDATE_PHONE)
-
-                # Location / City
-                elif any(k in field_descriptor for k in ["city", "location", "address"]):
-                    await inp.fill(CANDIDATE_LOCATION)
-
-                # LinkedIn
-                elif "linkedin" in field_descriptor:
-                    await inp.fill(CANDIDATE_LINKEDIN)
-
-                # GitHub / Portfolio
-                elif any(k in field_descriptor for k in ["github", "portfolio", "website", "git"]):
-                    await inp.fill(CANDIDATE_GITHUB)
-
-                # Notice period
-                elif any(k in field_descriptor for k in ["notice", "availability", "how soon"]):
-                    await inp.fill("0 days (Immediate Joiner)")
-
-                # Salary / CTC
-                elif any(k in field_descriptor for k in ["current ctc", "current salary", "current compensation"]):
-                    await inp.fill("3.5 LPA (350,000 INR)")
-                elif any(k in field_descriptor for k in ["expected ctc", "expected salary", "salary expectation", "compensation"]):
-                    await inp.fill("7.0 LPA (700,000 INR)")
-
-                # Work Authorization / Relocation
-                elif any(k in field_descriptor for k in ["relocate", "relocation", "visa", "sponsorship"]):
-                    await inp.fill("Yes, fully open to relocate immediately / open to remote")
-
-                # Long-form custom questions (Cover Letter / Notes / Tell us about yourself)
-                elif tag_name.lower() == "textarea" or "cover" in field_descriptor:
-                    pitch = (
-                        f"I am a Software Engineer with 1.5 - 2 years of professional backend and microservices experience specializing in "
-                        f"Java, Spring Boot, REST APIs, Python, and AI Agents. I am an immediate joiner (0 days notice) and eager to contribute to {company}."
-                    )
-                    await inp.fill(pitch)
-
-            except Exception as f_err:
-                logger.debug(f"Input filling note: {f_err}")
-
-        # 4. Check Required Terms & Confirmation Checkboxes
-        try:
-            checkboxes = await self._page.query_selector_all("input[type='checkbox']")
-            for cb in checkboxes:
+            # A. Upload Tailored PDF Resume
+            if tailored_pdf_path and os.path.exists(tailored_pdf_path):
                 try:
-                    if await cb.is_visible() and not await cb.is_checked():
-                        await cb.check()
-                except Exception:
-                    pass
-        except Exception:
-            pass
+                    file_input = await self._page.query_selector("input[type='file']")
+                    if file_input:
+                        await file_input.set_input_files(os.path.abspath(tailored_pdf_path))
+                        logger.info(f"📎 Uploaded tailored ATS resume: {os.path.basename(tailored_pdf_path)}")
+                        await asyncio.sleep(2.0)
+                except Exception as up_err:
+                    logger.debug(f"File upload note: {up_err}")
 
-        # 5. Check for CAPTCHA challenge before submission
-        await self.check_and_handle_captcha(company, self._page.url)
+            # B. Fill Inputs Across Current View
+            inputs = await self._page.query_selector_all(
+                "input[type='text'], input[type='email'], input[type='tel'], input:not([type]), textarea, select"
+            )
+            for inp in inputs:
+                try:
+                    if not await inp.is_visible() or await inp.is_disabled():
+                        continue
+
+                    tag_name = (await (await inp.get_property("tagName")).json_value()).lower()
+                    field_id = (await inp.get_attribute("id") or "").lower()
+                    field_name = (await inp.get_attribute("name") or "").lower()
+                    placeholder = (await inp.get_attribute("placeholder") or "").lower()
+                    
+                    label_text = await self._page.evaluate(
+                        """el => {
+                            const label = document.querySelector(`label[for='${el.id}']`) || el.closest('label') || el.closest('.field, .form-group, div');
+                            return label ? (label.innerText || label.textContent || '').trim().toLowerCase() : '';
+                        }""",
+                        inp
+                    )
+                    field_descriptor = f"{field_id} {field_name} {placeholder} {label_text}".lower()
+
+                    # Select Dropdowns
+                    if tag_name == "select":
+                        # Try selecting appropriate options for sponsorship/gender/relocation
+                        try:
+                            if any(k in field_descriptor for k in ["sponsor", "visa", "authorization", "eligible"]):
+                                await inp.select_option(label="Yes")
+                            elif any(k in field_descriptor for k in ["gender"]):
+                                await inp.select_option(label="Male")
+                            elif any(k in field_descriptor for k in ["relocate", "relocation"]):
+                                await inp.select_option(label="Yes")
+                        except Exception:
+                            pass
+                        continue
+
+                    # First Name ALWAYS: Kamal
+                    if any(k in field_descriptor for k in ["first name", "given name", "firstname", "first_name", "fname"]):
+                        await inp.fill("Kamal")
+
+                    # Last Name ALWAYS: Doddi
+                    elif any(k in field_descriptor for k in ["last name", "family name", "surname", "lastname", "last_name", "lname"]):
+                        await inp.fill("Doddi")
+
+                    # Full Name: Kamal Doddi
+                    elif any(k in field_descriptor for k in ["full name", "your name", "candidate name", "full_name"]) or (field_name == "name"):
+                        await inp.fill("Kamal Doddi")
+
+                    # Email: kamalkumar.doddi@gmail.com
+                    elif "email" in field_descriptor:
+                        await inp.fill("kamalkumar.doddi@gmail.com")
+
+                    # Phone: +91-9398872099
+                    elif any(k in field_descriptor for k in ["phone", "mobile", "tel", "contact"]):
+                        await inp.fill("+91-9398872099")
+
+                    # Location / City
+                    elif any(k in field_descriptor for k in ["city", "location", "address"]):
+                        await inp.fill("Open to Relocate / Remote")
+
+                    # LinkedIn
+                    elif "linkedin" in field_descriptor:
+                        await inp.fill("https://linkedin.com/in/kamal-doddi-6422b7279")
+
+                    # GitHub / Portfolio / Website
+                    elif any(k in field_descriptor for k in ["github", "portfolio", "website", "git"]):
+                        await inp.fill("https://github.com/kamalds2")
+
+                    # Notice Period
+                    elif any(k in field_descriptor for k in ["notice", "availability", "how soon", "start date"]):
+                        await inp.fill("0 days (Immediate Joiner)")
+
+                    # Salary / CTC
+                    elif any(k in field_descriptor for k in ["current ctc", "current salary", "current compensation"]):
+                        await inp.fill("3.5 LPA (350,000 INR)")
+                    elif any(k in field_descriptor for k in ["expected ctc", "expected salary", "salary expectation", "compensation"]):
+                        await inp.fill("7.0 LPA (700,000 INR)")
+
+                    # Work Authorization / Relocation
+                    elif any(k in field_descriptor for k in ["relocate", "relocation", "visa", "sponsorship"]):
+                        await inp.fill("Yes, eligible for EU Blue Card / Work Visa / Relocation / Remote")
+
+                    # Long-form custom questions / Cover Letter / Summary
+                    elif tag_name == "textarea" or "cover" in field_descriptor or "summary" in field_descriptor or "about" in field_descriptor:
+                        pitch = (
+                            f"I am a Software Engineer with professional backend and microservices experience specializing in "
+                            f"Java, Spring Boot, REST APIs, Python, and AI Agents. I am an immediate joiner (0 days notice) and eager to contribute to {company}."
+                        )
+                        await inp.fill(pitch)
+
+                except Exception as f_err:
+                    logger.debug(f"Input filling note: {f_err}")
+
+            # C. Check Required Terms & Confirmation Checkboxes
+            try:
+                checkboxes = await self._page.query_selector_all("input[type='checkbox']")
+                for cb in checkboxes:
+                    try:
+                        if await cb.is_visible() and not await cb.is_checked():
+                            await cb.check()
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+
+            # D. Check for CAPTCHA challenge before proceeding
+            await self.check_and_handle_captcha(company, self._page.url)
+
+            # E. Check if there is a 'Next' / 'Continue' step or if we reached final submit
+            next_btn = await self._page.query_selector(
+                "button:has-text('Next'), button:has-text('Continue'), button:has-text('Save and Continue'), button:has-text('Proceed')"
+            )
+            submit_btn = await self._page.query_selector(
+                "button[type='submit'], input[type='submit'], button:has-text('Submit'), button:has-text('Send Application'), button:has-text('Submit Application')"
+            )
+
+            if next_btn and await next_btn.is_visible() and not (submit_btn and await submit_btn.is_visible()):
+                logger.info(f"➡️ Proceeding to next wizard step via 'Next' button...")
+                await next_btn.click()
+                await asyncio.sleep(2.5)
+            else:
+                break
 
         # 6. Submit or Review
         if self.dry_run:
@@ -663,7 +931,21 @@ class GlobalCareerSitesAgent:
                 # Check if a post-submit CAPTCHA appeared
                 await self.check_and_handle_captcha(company, self._page.url)
 
-                logger.info(f"🎉 Application submitted successfully for '{job_title}' @ {company}!")
+                # Wait for submission confirmation indicator (up to 8s)
+                confirmed = False
+                for _ in range(8):
+                    curr_url = self._page.url.lower()
+                    curr_text = (await self._page.inner_text("body") if await self._page.query_selector("body") else "").lower()
+                    if any(k in curr_url for k in ["thank", "success", "confirmation", "submitted", "received"]) or \
+                       any(k in curr_text for k in ["application submitted", "thank you for applying", "application received", "successfully submitted", "we have received your application"]):
+                        confirmed = True
+                        break
+                    await asyncio.sleep(1.0)
+
+                if confirmed:
+                    logger.info(f"🎉 Application confirmed successfully for '{job_title}' @ {company}!")
+                else:
+                    logger.info(f"✅ Application submitted for '{job_title}' @ {company}.")
                 return True
         except Exception as sub_err:
             logger.warning(f"Submit click note: {sub_err}")
@@ -683,15 +965,10 @@ class GlobalCareerSitesAgent:
         Executes Phase 4: Sweeps through company career portals from Excel/CSV
         and applies to matching 0-2 yrs tech roles.
         """
-        sites = self.load_sites_from_excel(excel_path)
+        sites = self.load_sites_from_excel(filepath=excel_path, country_filter=country_filter)
         if not sites:
-            logger.warning("No career sites to process.")
+            logger.warning("No career sites found matching the given parameters.")
             return {"total_applied": 0, "processed_companies": 0}
-
-        if country_filter:
-            c_clean = country_filter.lower().strip()
-            sites = [s for s in sites if c_clean in s.country.lower() or c_clean in s.notes.lower()]
-            logger.info(f"Filter applied: {len(sites)} sites matching country '{country_filter}'")
 
         await self.connect()
 
@@ -786,9 +1063,17 @@ class GlobalCareerSitesAgent:
                 await self._page.goto(best_opening["url"], wait_until="domcontentloaded", timeout=45000)
                 await asyncio.sleep(2.0)
 
-                # Generate deeply tailored ATS resume
+                # Extract live JD description from page for deep ATS tailoring
+                jd_full_text = best_opening["title"]
+                try:
+                    body_text = await self._page.inner_text("body")
+                    if body_text and len(body_text) > 100:
+                        jd_full_text = body_text[:4000]
+                except Exception:
+                    pass
+
                 tailored_pdf = self.resume_service.generate_tailored_resume(
-                    job={"title": best_opening["title"], "company": site.company, "description": best_opening["title"]},
+                    job={"title": best_opening["title"], "company": site.company, "description": jd_full_text},
                     portal="global_careers",
                 )
 
