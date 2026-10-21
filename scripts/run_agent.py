@@ -1,20 +1,29 @@
 """
-CLI script to run the AI Job Agent — Full 3-Phase Autonomous Execution.
+KKNN Autonomous AI Job Agent — 3-Phase Consolidated Pipeline Execution.
 
-Phases:
-    Phase 1: Job Boards & ATS Aggregator Pipeline (Search, Gemini Scoring, Tailored Resumes, 1-Click Links/Reports)
-    Phase 2: LinkedIn Recruiter Feed & HR Outreach Pipeline (Feed Scanning, Email Extraction, Cold Outreach)
-    Phase 3: Sequential Multi-Board Browser Auto-Apply Pipeline (LinkedIn, Y Combinator, Hirist, Cutshort)
+Architecture:
+    Phase 1: LinkedIn Recruiter Feed & HR Cold Outreach Pipeline
+             (Feed Scanning, Email Extraction, Cold Outreach to Hiring Managers)
+    Phase 2: Sequential Multi-Board Browser Auto-Apply Pipeline
+             (LinkedIn Easy Apply, Y Combinator, Hirist, Cutshort on CDP 9222)
+    Phase 3: Global Career Sites & Aggregator Connected Jobs Browser Auto-Apply Engine
+             (Startup & MNC Career Portals from Excel + Direct Browser Apply for Connector Jobs)
+
+Config Toggles (in app/config/settings.py or .env):
+    ENABLE_PHASE_1=true/false
+    ENABLE_PHASE_2=true/false
+    ENABLE_PHASE_3=true/false
 
 Usage:
-    python scripts/run_agent.py                      # Full 3-phase run
-    python scripts/run_agent.py --dry-run            # Dry run across all 3 phases
-    python scripts/run_agent.py --target 5           # Target applications per portal for Phase 3
-    python scripts/run_agent.py --portals linkedin ycombinator hirist cutshort
-    python scripts/run_agent.py --include-indeed     # Include Indeed in Phase 3 (paused by default)
-    python scripts/run_agent.py --browser-only       # Only execute Phase 3 browser agents
-    python scripts/run_agent.py --skip-browser       # Execute Phase 1 & 2 without launching browser
-    python scripts/run_agent.py --search-only        # Only run job search without AI scoring
+    python scripts/run_agent.py                  # Runs all enabled phases from config
+    python scripts/run_agent.py --phase 1        # Run only Phase 1 (Recruiter Outreach)
+    python scripts/run_agent.py --phase 2        # Run only Phase 2 (Multi-Board Auto-Apply)
+    python scripts/run_agent.py --phase 3        # Run only Phase 3 (Career Sites & Connector Jobs)
+    python scripts/run_agent.py --phases 1 3     # Run selected phases
+    python scripts/run_agent.py --skip-phase 2   # Run Phase 1 & 3, skipping Phase 2
+    python scripts/run_agent.py --dry-run        # Safe preview across all phases
+    python scripts/run_agent.py --target 10      # Target applications per phase/portal
+    python scripts/run_agent.py --country uae    # Country filter for Phase 3 career sites
 """
 import argparse
 import asyncio
@@ -39,122 +48,110 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+from app.config.settings import (
+    CANDIDATE_EXPERIENCE_YEARS,
+    CANDIDATE_NAME,
+    ENABLE_PHASE_1,
+    ENABLE_PHASE_2,
+    ENABLE_PHASE_3,
+)
+
 
 async def main():
-    parser = argparse.ArgumentParser(description="KKNN Autonomous AI Job Agent CLI — 4-Phase Pipeline")
+    parser = argparse.ArgumentParser(description="KKNN Autonomous AI Job Agent CLI — 3-Phase Pipeline")
     parser.add_argument("--dry-run", action="store_true", help="Run without sending emails / dry-run on browser forms")
-    parser.add_argument("--search-only", action="store_true", help="Only run job search, skip AI scoring and browser apply")
     parser.add_argument("--target", type=int, default=5, help="Target applications per portal / career sites (Default: 5)")
-    parser.add_argument("--portals", nargs="+", default=None, help="Specific portals for browser agent: linkedin ycombinator hirist cutshort career_sites indeed")
-    parser.add_argument("--include-indeed", action="store_true", help="Unpause and include Indeed browser agent")
-    parser.add_argument("--skip-browser", action="store_true", help="Skip browser auto-apply agents")
-    parser.add_argument("--browser-only", action="store_true", help="Only run browser auto-apply agents (Phase 3 & 4)")
-    parser.add_argument("--skip-recruiter", action="store_true", help="Skip Phase 2 LinkedIn recruiter feed outreach")
-    parser.add_argument("--include-careers", action="store_true", help="Include Phase 4 Global Career Sites Auto-Apply Agent")
-    parser.add_argument("--careers-only", action="store_true", help="Only run Phase 4 Global Career Sites Auto-Apply Agent")
-    parser.add_argument("--careers-excel", type=str, default=None, help="Path to company career sites Excel/CSV spreadsheet")
-    parser.add_argument("--country", type=str, default=None, help="Filter career sites by country/region (e.g. 'germany', 'uae', 'europe', 'australia')")
+    parser.add_argument("--country", type=str, default=None, help="Filter Phase 3 career sites by country/region (e.g. 'germany', 'uae', 'europe', 'australia')")
+    parser.add_argument("--careers-excel", type=str, default=None, help="Custom Excel/CSV path for Phase 3 career sites")
+
+    # Phase Selection & Overrides
+    parser.add_argument("--phases", nargs="+", type=int, default=None, help="Explicit list of phases to run (e.g. --phases 1 3 or --phases 2)")
+    parser.add_argument("--phase", type=int, default=None, help="Run a single specific phase (1, 2, or 3)")
+    parser.add_argument("--skip-phase", nargs="+", type=int, default=None, help="Phases to skip (e.g. --skip-phase 1 or --skip-phase 2 3)")
+    parser.add_argument("--phase1-only", action="store_true", help="Only run Phase 1 (LinkedIn Recruiter Outreach)")
+    parser.add_argument("--phase2-only", action="store_true", help="Only run Phase 2 (Multi-Board Browser Auto-Apply)")
+    parser.add_argument("--phase3-only", action="store_true", help="Only run Phase 3 (Career Sites & Connector Jobs Auto-Apply)")
+    parser.add_argument("--careers-only", action="store_true", help="Alias for --phase3-only")
+    parser.add_argument("--browser-only", action="store_true", help="Run only browser auto-apply phases (Phase 2 & Phase 3)")
+
+    # Phase 2 Portal specifics
+    parser.add_argument("--portals", nargs="+", default=None, help="Specific portals for Phase 2: linkedin ycombinator hirist cutshort indeed")
+    parser.add_argument("--include-indeed", action="store_true", help="Unpause Indeed browser agent in Phase 2")
+
     args = parser.parse_args()
 
-    print("\n" + "=" * 70)
-    print("  🌐 [KKNN AUTONOMOUS JOB ASSISTANT — 4-PHASE PIPELINE]")
-    print("  🎯 [CANDIDATE: MEESALA SRINIVAS RAO — MBA FINANCE FRESHER (0-1 YRS)]")
-    print("=" * 70)
+    # Determine Phase Execution Flags (Config boolean defaults overridden by CLI)
+    run_phase_1 = ENABLE_PHASE_1
+    run_phase_2 = ENABLE_PHASE_2
+    run_phase_3 = ENABLE_PHASE_3
 
+    # CLI explicit phase selectors
+    if args.phase1_only or args.phase == 1:
+        run_phase_1, run_phase_2, run_phase_3 = True, False, False
+    elif args.phase2_only or args.phase == 2:
+        run_phase_1, run_phase_2, run_phase_3 = False, True, False
+    elif args.phase3_only or args.careers_only or args.phase == 3:
+        run_phase_1, run_phase_2, run_phase_3 = False, False, True
+    elif args.browser_only:
+        run_phase_1 = False
+        run_phase_2 = True
+        run_phase_3 = True
+    elif args.phases:
+        run_phase_1 = 1 in args.phases
+        run_phase_2 = 2 in args.phases
+        run_phase_3 = 3 in args.phases
+
+    # CLI skip overrides
+    if args.skip_phase:
+        if 1 in args.skip_phase:
+            run_phase_1 = False
+        if 2 in args.skip_phase:
+            run_phase_2 = False
+        if 3 in args.skip_phase:
+            run_phase_3 = False
+
+    print("\n" + "=" * 70)
+    print("  🌐 [KKNN AUTONOMOUS JOB ASSISTANT — 3-PHASE PIPELINE]")
+    print(f"  🎯 [CANDIDATE: {CANDIDATE_NAME.upper()} — SOFTWARE / JAVA & AI DEVELOPER ({CANDIDATE_EXPERIENCE_YEARS.upper()})]")
+    print("=" * 70)
+    print("  📋 Active Pipeline Schedule:")
+    print(f"     • Phase 1 (LinkedIn HR Outreach):       {'🟢 ACTIVE' if run_phase_1 else '⏸️  PAUSED'}")
+    print(f"     • Phase 2 (Multi-Board Auto-Apply):     {'🟢 ACTIVE' if run_phase_2 else '⏸️  PAUSED'}")
+    print(f"     • Phase 3 (Career Sites & Connectors):  {'🟢 ACTIVE' if run_phase_3 else '⏸️  PAUSED'}")
     if args.dry_run:
         print("  ⚠️  [DRY RUN MODE ENABLED]: No emails sent, forms filled up to review")
-    if args.search_only:
-        print("  🔍  [SEARCH ONLY]: No AI scoring or auto-apply")
-    if args.careers_only:
-        print("  🌐  [CAREERS ONLY]: Only executing Phase 4 Global Career Sites Auto-Apply")
-    elif args.browser_only:
-        print("  🖥️  [BROWSER AGENTS ONLY]: Skipping API & Recruiter feed pipelines")
-    elif not args.skip_browser:
-        print(f"  📊  Target Applications per Portal / Career Sites: {args.target}")
     if args.country:
         print(f"  🌍  Target Country/Region: {args.country.upper()}")
     print("=" * 70 + "\n")
 
-    # ── Careers Only Mode ─────────────────────────────────────────
-    if args.careers_only:
-        from app.services.global_career_sites_agent import run_global_career_sites_apply
-
-        print("━" * 70)
-        print("🌐 [PHASE 4] EXECUTING GLOBAL CAREER SITES AUTO-APPLY AGENT...")
-        print("━" * 70)
-        cs_stats = await run_global_career_sites_apply(
-            excel_path=args.careers_excel,
-            target_applied=args.target,
-            country=args.country,
-            dry_run=args.dry_run,
-        )
-        print("\n" + "=" * 70)
-        print("  🎉 [PHASE 4 GLOBAL CAREER SITES RUN FINISHED]")
-        print("=" * 70)
-        print(f"  • Companies Evaluated:   {cs_stats.get('processed_companies', 0)}")
-        print(f"  • Applications Submitted: {cs_stats.get('total_applied', 0)}")
-        print("=" * 70 + "\n")
-        return
-
-    # ── Search Only Mode ──────────────────────────────────────────
-    if args.search_only:
-        from app.database.database import SessionLocal
-        from app.connectors.manager import SearchManager
-
-        db = SessionLocal()
-        try:
-            manager = SearchManager(db)
-            result = await manager.run_all()
-            print(f"\nSearch complete:")
-            print(f"   Total fetched:     {result['total_raw']}")
-            print(f"   New jobs saved:    {result['saved']}")
-            print(f"   Duplicates:        {result['duplicates_skipped']}")
-            print(f"\n   By connector:")
-            for connector, count in result.get("connector_stats", {}).items():
-                print(f"     {connector:25} {count} jobs")
-        finally:
-            db.close()
-        return
-
     phase1_result = {}
-    phase2_result = {}
-    browser_stats = {"total_applied": 0, "portals": {}}
-    career_sites_stats = {}
+    phase2_stats = {"total_applied": 0, "portals": {}}
+    phase3_stats = {"total_applied": 0, "processed_companies": 0}
 
-    # ── Phase 1: Job Boards & ATS Aggregator Pipeline ─────────────
-    if not args.browser_only:
-        from app.agents.orchestrator import run_agent
-
-        print("━" * 70)
-        print("🚀 [PHASE 1/4] EXECUTING JOB BOARDS & ATS AGGREGATOR PIPELINE...")
-        print("━" * 70)
-        phase1_result = await run_agent(dry_run=args.dry_run, include_browser_agents=False)
-
-        print(f"\n✅ [Phase 1 Complete] Job Boards & ATS Pipeline:")
-        print(f"   • Jobs fetched from boards:    {phase1_result.get('raw_jobs_count', 0)}")
-        print(f"   • New qualified jobs:          {len(phase1_result.get('qualified_job_ids', []))}")
-        print(f"   • ATS Resumes Tailored:        {len(phase1_result.get('resume_paths', {}))}")
-        print(f"   • 1-Click Apply Links:         {phase1_result.get('emails_sent', 0)}")
-        print(f"   • Pipeline Report:             {phase1_result.get('report_path', 'N/A')}")
-
-    # ── Phase 2: LinkedIn Recruiter Feed & HR Outreach ────────────
-    if not args.browser_only and not args.skip_recruiter:
+    # ══════════════════════════════════════════════════════════════════
+    # PHASE 1: LINKEDIN RECRUITER FEED & HR COLD OUTREACH
+    # ══════════════════════════════════════════════════════════════════
+    if run_phase_1:
         from app.services.linkedin_feed_scanner import LinkedInFeedScanner
 
-        print("\n" + "━" * 70)
-        print("📨 [PHASE 2/4] EXECUTING LINKEDIN RECRUITER FEED & HR OUTREACH...")
+        print("━" * 70)
+        print("📨 [PHASE 1/3] EXECUTING LINKEDIN RECRUITER FEED & HR COLD OUTREACH...")
         print("━" * 70)
         scanner = LinkedInFeedScanner()
-        phase2_result = await scanner.scan_posts_and_outreach(dry_run=args.dry_run)
+        phase1_result = await scanner.scan_posts_and_outreach(dry_run=args.dry_run)
 
-        print(f"\n✅ [Phase 2 Complete] LinkedIn Recruiter Outreach:")
-        print(f"   • LinkedIn Posts Scanned:      {phase2_result.get('posts_scanned', 0)}")
-        print(f"   • Verified Recruiter Contacts: {phase2_result.get('recruiter_emails_found', 0)}")
-        print(f"   • Outreach Emails Dispatched:  {phase2_result.get('emails_sent', 0)}")
-        print(f"   • Recruiter HR Report:         {phase2_result.get('report_path', 'N/A')}")
+        print(f"\n✅ [Phase 1 Complete] LinkedIn Recruiter Outreach:")
+        print(f"   • LinkedIn Posts Scanned:      {phase1_result.get('posts_scanned', 0)}")
+        print(f"   • Verified Recruiter Contacts: {phase1_result.get('recruiter_emails_found', 0)}")
+        print(f"   • Outreach Emails Dispatched:  {phase1_result.get('emails_sent', 0)}")
+        print(f"   • Recruiter HR Report:         {phase1_result.get('report_path', 'N/A')}\n")
+    else:
+        logger.info("⏸️  [PHASE 1 SKIPPED / PAUSED]: LinkedIn Recruiter Outreach paused per configuration.")
 
-    # ── Phase 3: Sequential Browser Auto-Apply Agents ─────────────
-    if not args.skip_browser:
+    # ══════════════════════════════════════════════════════════════════
+    # PHASE 2: SEQUENTIAL MULTI-BOARD BROWSER AUTO-APPLY AGENTS
+    # ══════════════════════════════════════════════════════════════════
+    if run_phase_2:
         from app.agents.browser_agent.sequential_browser_orchestrator import SequentialBrowserOrchestrator
 
         selected_portals = args.portals
@@ -167,11 +164,10 @@ async def main():
             selected_portals = [p.lower().strip() for p in selected_portals if p.lower().strip() != "career_sites"]
             if "indeed" in selected_portals and not args.include_indeed:
                 print("  ⏸️  [PAUSED]: Indeed is paused by user preference until further notice.")
-                print("      (Pass --include-indeed to explicitly unpause Indeed)")
                 selected_portals = [p for p in selected_portals if p != "indeed"]
 
-        print("\n" + "━" * 70)
-        print("🌐 [PHASE 3/4] EXECUTING MULTI-BOARD BROWSER AUTO-APPLY AGENTS...")
+        print("━" * 70)
+        print("🌐 [PHASE 2/3] EXECUTING MULTI-BOARD BROWSER AUTO-APPLY AGENTS...")
         print(f"👉 Target per portal: {args.target} | Portals: {', '.join(p.upper() for p in selected_portals)}")
         print("━" * 70)
 
@@ -179,40 +175,48 @@ async def main():
             dry_run=args.dry_run,
             include_indeed=args.include_indeed,
         )
-        browser_stats = await browser_orchestrator.run(
+        phase2_stats = await browser_orchestrator.run(
             target_per_portal=args.target,
             portals_to_run=selected_portals,
         )
+    else:
+        logger.info("⏸️  [PHASE 2 SKIPPED / PAUSED]: Multi-Board Browser Auto-Apply paused per configuration.")
 
-    # ── Phase 4: Global Career Sites Browser Auto-Apply ───────────
-    if args.include_careers or (args.portals and "career_sites" in [p.lower() for p in args.portals]):
+    # ══════════════════════════════════════════════════════════════════
+    # PHASE 3: GLOBAL CAREER SITES (EXCEL) & CONNECTOR JOBS AUTO-APPLY
+    # ══════════════════════════════════════════════════════════════════
+    if run_phase_3:
         from app.services.global_career_sites_agent import run_global_career_sites_apply
 
         print("\n" + "━" * 70)
-        print("🌐 [PHASE 4/4] EXECUTING GLOBAL CAREER SITES AUTO-APPLY AGENT...")
-        print(f"👉 Target applications: {args.target} | Excel: {args.careers_excel or 'Careers Excel/'}")
+        print("🌐 [PHASE 3/3] EXECUTING GLOBAL CAREER SITES & CONNECTOR JOBS AUTO-APPLY...")
+        print(f"👉 Target Applications: {args.target} | Country: {args.country or 'ALL'} | Excel: {args.careers_excel or 'Careers Excel/'}")
         print("━" * 70)
-        career_sites_stats = await run_global_career_sites_apply(
+
+        phase3_stats = await run_global_career_sites_apply(
             excel_path=args.careers_excel,
             target_applied=args.target,
             country=args.country,
             dry_run=args.dry_run,
+            include_connector_jobs=True,
         )
+    else:
+        logger.info("⏸️  [PHASE 3 SKIPPED / PAUSED]: Global Career Sites & Connector Jobs paused per configuration.")
 
-    # ── Final Consolidated Summary ────────────────────────────────
+    # ══════════════════════════════════════════════════════════════════
+    # FINAL CONSOLIDATED SUMMARY
+    # ══════════════════════════════════════════════════════════════════
     print("\n" + "=" * 70)
     print("  🎉 [KKNN AUTONOMOUS JOB AGENT — RUN FINISHED SUCCESSFULLY]")
     print("=" * 70)
-    if not args.browser_only:
-        print(f"  • Phase 1 (Job Boards & ATS):   {len(phase1_result.get('qualified_job_ids', []))} qualified, {len(phase1_result.get('resume_paths', {}))} resumes")
-        if not args.skip_recruiter:
-            print(f"  • Phase 2 (Recruiter Outreach): {phase2_result.get('emails_sent', 0)} cold emails to HR ({phase2_result.get('recruiter_emails_found', 0)} verified)")
-    if not args.skip_browser:
-        print(f"  • Phase 3 (Browser Auto-Apply): {browser_stats.get('total_applied', 0)} applications submitted")
-        for portal_name, count in browser_stats.get("portals", {}).items():
-            print(f"     ✅ {portal_name.upper():14}: {count} applied")
-    if career_sites_stats:
-        print(f"  • Phase 4 (Global Career Sites): {career_sites_stats.get('total_applied', 0)} applied ({career_sites_stats.get('processed_companies', 0)} evaluated)")
+    if run_phase_1:
+        print(f"  • Phase 1 (LinkedIn HR Outreach):   {phase1_result.get('emails_sent', 0)} cold emails to HR ({phase1_result.get('recruiter_emails_found', 0)} verified)")
+    if run_phase_2:
+        print(f"  • Phase 2 (Multi-Board Auto-Apply): {phase2_stats.get('total_applied', 0)} applications submitted")
+        for portal_name, count in phase2_stats.get("portals", {}).items():
+            print(f"     ✅ {portal_name.upper():16}: {count} applied")
+    if run_phase_3:
+        print(f"  • Phase 3 (Career Sites & Conns):   {phase3_stats.get('total_applied', 0)} applied ({phase3_stats.get('processed_companies', 0)} companies evaluated)")
     print("=" * 70 + "\n")
 
 

@@ -41,6 +41,15 @@ SCHEDULER_INTERVAL_HOURS: int = int(os.getenv("SCHEDULER_INTERVAL_HOURS", "6"))
 DRY_RUN: bool = os.getenv("DRY_RUN", "false").lower() == "true"
 MOCK_SCORING: bool = os.getenv("MOCK_SCORING", "false").lower() == "true"
 
+# ── 3-Phase Pipeline Execution Toggles ────────────────────
+# Set any phase to False to pause it, while letting other phases continue:
+# Phase 1: LinkedIn Recruiter Feed & HR Cold Outreach
+# Phase 2: Multi-Board Browser Auto-Apply (LinkedIn, YC, Hirist, Cutshort)
+# Phase 3: Global Career Sites (Excel) & Aggregator Connected Jobs Browser Auto-Apply
+ENABLE_PHASE_1: bool = os.getenv("ENABLE_PHASE_1", "true").lower() in ("true", "1", "yes")
+ENABLE_PHASE_2: bool = os.getenv("ENABLE_PHASE_2", "true").lower() in ("true", "1", "yes")
+ENABLE_PHASE_3: bool = os.getenv("ENABLE_PHASE_3", "true").lower() in ("true", "1", "yes")
+
 # ── Resume ────────────────────────────────────────────────
 MASTER_RESUME_PATH: Path = BASE_DIR / "resumes" / "Kamal_Kumar_Java_AI_Developer_ATS.pdf"
 RESUMES_DIR: Path = BASE_DIR / "resumes"

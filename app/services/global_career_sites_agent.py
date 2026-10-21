@@ -1121,6 +1121,136 @@ class GlobalCareerSitesAgent:
 
         return stats
 
+    # -------------------------------------------------------------------------
+    # CONNECTOR-FETCHED JOBS AUTO-APPLY (PHASE 3 PART B)
+    # -------------------------------------------------------------------------
+    async def apply_to_connector_jobs(
+        self,
+        target_applied: int = 5,
+    ) -> Dict[str, Any]:
+        """
+        Phase 3 (Part B): Takes qualified jobs fetched by connectors (Greenhouse, Lever,
+        Naukri, Indeed, Adzuna, etc.) and auto-applies directly in the browser with
+        tailored ATS resumes and standardized Kamal Doddi credentials.
+        """
+        from app.database.database import SessionLocal
+        from app.models.job import Job
+
+        db = SessionLocal()
+        applied_count = 0
+        stats = {
+            "total_applied": 0,
+            "processed_jobs": 0,
+            "applications": [],
+        }
+
+        try:
+            # Query qualified or high-scoring connector jobs that haven't been applied to yet
+            candidate_jobs = (
+                db.query(Job)
+                .filter(Job.status.in_(["QUALIFIED", "NEW"]))
+                .order_by(Job.match_score.desc(), Job.created_at.desc())
+                .limit(25)
+                .all()
+            )
+
+            if not candidate_jobs:
+                logger.info("ℹ️ [Phase 3 Part B] No pending connector jobs in database to apply.")
+                return stats
+
+            logger.info("\n" + "━" * 65)
+            logger.info(f"🌐 [PHASE 3 PART B: CONNECTOR JOBS BROWSER AUTO-APPLY]")
+            logger.info(f"📋 Evaluating up to {len(candidate_jobs)} connector-fetched jobs for auto-apply...")
+            logger.info("━" * 65 + "\n")
+
+            await self.connect()
+
+            for job in candidate_jobs:
+                if applied_count >= target_applied:
+                    logger.info(f"🎯 Target of {target_applied} connector jobs achieved. Halting Part B.")
+                    break
+
+                comp_name = job.company.name if job.company and job.company.name != "Unknown" else "Company"
+
+                # Deduplication check
+                if JobTracker.is_already_applied("connector_job", job_url=job.job_url, title=job.title, company=comp_name):
+                    continue
+
+                # Experience filter
+                eligible, reason = self.is_experience_eligible(job.title, job.description or "")
+                if not eligible:
+                    stats["processed_jobs"] += 1
+                    continue
+
+                logger.info(f"🚀 Auto-applying to connector job: '{job.title}' @ {comp_name}")
+                logger.info(f"🔗 URL: {job.job_url}")
+
+                try:
+                    self._page, _ = await clean_and_recover_blank_tabs(
+                        self._context,
+                        self._page,
+                        fallback_url=job.job_url,
+                        auto_refresh=False,
+                    )
+                    await self._page.goto(job.job_url, wait_until="domcontentloaded", timeout=45000)
+                    await asyncio.sleep(2.0)
+
+                    # Extract live description from page if needed
+                    jd_text = job.description or ""
+                    if len(jd_text) < 50:
+                        try:
+                            body_text = await self._page.inner_text("body")
+                            if body_text and len(body_text) > 100:
+                                jd_text = body_text[:4000]
+                        except Exception:
+                            jd_text = job.title
+
+                    # Tailor ATS resume for this connector job
+                    tailored_pdf = self.resume_service.generate_tailored_resume(
+                        job={"title": job.title, "company": comp_name, "description": jd_text},
+                        portal="connector_jobs",
+                    )
+
+                    # Fill application form and submit
+                    applied = await self.fill_application_form(
+                        job_title=job.title,
+                        company=comp_name,
+                        tailored_pdf_path=tailored_pdf,
+                    )
+
+                    if applied:
+                        applied_count += 1
+                        stats["total_applied"] += 1
+                        stats["applications"].append({
+                            "company": comp_name,
+                            "title": job.title,
+                            "url": job.job_url,
+                            "resume": tailored_pdf,
+                        })
+
+                        job.status = "APPLIED"
+                        db.commit()
+
+                        JobTracker.record_job(
+                            portal="connector_job",
+                            company=comp_name,
+                            title=job.title,
+                            job_url=job.job_url,
+                            status="APPLIED" if not self.dry_run else "DRY_RUN",
+                            resume_version=tailored_pdf,
+                        )
+
+                    stats["processed_jobs"] += 1
+
+                except Exception as app_err:
+                    logger.warning(f"Error applying to connector job '{job.title}' @ {comp_name}: {app_err}")
+                    stats["processed_jobs"] += 1
+
+        finally:
+            db.close()
+
+        return stats
+
     async def close(self):
         """Cleanly disconnects while preserving the single Chrome instance."""
         try:
@@ -1142,14 +1272,28 @@ async def run_global_career_sites_apply(
     target_applied: int = 10,
     country: Optional[str] = None,
     dry_run: bool = False,
+    include_connector_jobs: bool = True,
 ) -> Dict[str, Any]:
-    """Helper entry point for Phase 4."""
+    """
+    Phase 3: Global Career Sites (Excel) & Connector Jobs Auto-Apply Engine.
+    Executes Part 3A (Excel Career Sites) + Part 3B (Connector Qualified Jobs).
+    """
     agent = GlobalCareerSitesAgent(dry_run=dry_run)
     try:
-        return await agent.run(
+        # Part 3A: Startup & MNC Career Sites from Excel
+        stats = await agent.run(
             excel_path=excel_path,
             target_applications=target_applied,
             country_filter=country,
         )
+
+        # Part 3B: Connector-fetched qualified jobs directly applied in browser
+        if include_connector_jobs:
+            c_stats = await agent.apply_to_connector_jobs(target_applied=max(2, target_applied // 2))
+            stats["connector_applied"] = c_stats.get("total_applied", 0)
+            stats["total_applied"] += c_stats.get("total_applied", 0)
+            stats["applications"].extend(c_stats.get("applications", []))
+
+        return stats
     finally:
         await agent.close()
