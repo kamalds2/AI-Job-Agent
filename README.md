@@ -98,11 +98,9 @@ LLM_PROVIDER=gemini
 GEMINI_API_KEY=your_gemini_api_key
 GEMINI_MODEL=gemini-3.6-flash
 
-# Gmail OAuth2 (For sending cold outreach emails & tracking copies)
-GMAIL_CLIENT_ID=your_oauth_client_id
-GMAIL_CLIENT_SECRET=your_oauth_client_secret
-GMAIL_REFRESH_TOKEN=your_refresh_token
+# Gmail SMTP (For sending cold outreach emails & tracking copies)
 EMAIL_ADDRESS=your_email@gmail.com
+GMAIL_APP_PASSWORD=your_16_char_app_password
 
 # Adzuna API (Optional, for India search)
 ADZUNA_APP_ID=your_app_id

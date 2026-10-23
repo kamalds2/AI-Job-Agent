@@ -1,0 +1,107 @@
+{
+  "active_candidate": "kamal",
+  "candidates": {
+    "kamal": {
+      "id": "kamal",
+      "name": "Doddi Kamal Kumar",
+      "first_name": "Kamal",
+      "last_name": "Doddi",
+      "phone": "+91-9398872099",
+      "email": "kamalkumar.doddi@gmail.com",
+      "gmail_app_password": "zmegvkwckuontetj",
+      "linkedin": "https://linkedin.com/in/kamal-doddi-6422b7279",
+      "github": "https://github.com/kamalds2",
+      "location": "Hyderabad, India",
+      "target_locations": [
+        "Remote",
+        "India",
+        "Hyderabad",
+        "Bangalore",
+        "Chennai"
+      ],
+      "experience_years": "0-2 years",
+      "experience_years_numeric": 1.5,
+      "current_ctc": "Fresher / 0 LPA",
+      "expected_ctc": "8-12 LPA",
+      "notice_period": "Immediate",
+      "master_resume_path": "resumes/Kamal_Kumar_Java_AI_Developer_ATS.pdf",
+      "target_roles": [
+        "Junior Java Developer",
+        "Associate Software Engineer",
+        "Java Developer",
+        "Backend Developer",
+        "Junior Backend Developer",
+        "Spring Boot Developer",
+        "Software Engineer (0-2 years)",
+        "Entry Level Software Engineer",
+        "Full Stack Developer",
+        "AI Engineer",
+        "Python Developer",
+        "API Developer"
+      ],
+      "skills": [
+        "Java",
+        "Spring Boot",
+        "Spring Framework",
+        "Microservices",
+        "Python",
+        "FastAPI",
+        "REST API",
+        "AWS",
+        "Docker",
+        "Kubernetes",
+        "SQL",
+        "PostgreSQL",
+        "MySQL",
+        "LangChain",
+        "LangGraph",
+        "AI Agents",
+        "Git",
+        "CI/CD"
+      ]
+    },
+    "srinivas": {
+      "id": "srinivas",
+      "name": "Meesala Srinivas Rao",
+      "first_name": "Srinivas",
+      "last_name": "Meesala",
+      "phone": "+91-9876543210",
+      "email": "srinivas.meesala@gmail.com",
+      "gmail_app_password": "",
+      "linkedin": "https://linkedin.com/in/srinivas-meesala",
+      "github": "",
+      "location": "Hyderabad, India",
+      "target_locations": [
+        "Remote",
+        "India",
+        "Hyderabad",
+        "Bangalore",
+        "Mumbai"
+      ],
+      "experience_years": "0-1 years",
+      "experience_years_numeric": 1.0,
+      "current_ctc": "Fresher",
+      "expected_ctc": "6-9 LPA",
+      "notice_period": "Immediate",
+      "master_resume_path": "resumes/Kamal_Kumar_Resume.pdf",
+      "target_roles": [
+        "Financial Analyst",
+        "Finance Associate",
+        "Junior Financial Analyst",
+        "Investment Banking Analyst",
+        "Equity Research Associate",
+        "Finance Trainee"
+      ],
+      "skills": [
+        "Financial Modeling",
+        "Valuation",
+        "DCF",
+        "Corporate Finance",
+        "Equity Research",
+        "Financial Statement Analysis",
+        "Excel",
+        "Accounting"
+      ]
+    }
+  }
+}

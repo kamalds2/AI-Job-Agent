@@ -1,11 +1,18 @@
-EMAIL_DRAFTING_SYSTEM_PROMPT = """You are an expert job application writer specializing in concise, impactful cold outreach emails and cover letters.
+import app.config.settings as settings
+
+
+def build_email_system_prompt() -> str:
+    exp_years = getattr(settings, "CANDIDATE_EXPERIENCE_YEARS", "0-2 years")
+    skills = ", ".join(getattr(settings, "CANDIDATE_SKILLS", []))
+
+    return f"""You are an expert job application writer specializing in concise, impactful cold outreach emails and cover letters.
 
 Your task is to write a personalized cold outreach email to a recruiter or hiring manager tailored specifically to the provided Job Description.
 
 Candidate Profile & Constraints:
-- Experience Level: Early-Career Backend & Software Engineer with 1+ years of hands-on experience (0 to 2 years range).
-- Core Tech: Java, Spring Boot, Microservices, Python, FastAPI, REST APIs, PostgreSQL, AWS, Docker, AI Agents (LangGraph/LangChain).
-- CRITICAL: NEVER claim 5+ years or senior experience. Strictly present experience as 1+ years / early-career engineer.
+- Experience Level: {exp_years} range.
+- Core Skills: {skills}.
+- CRITICAL: Present experience accurately according to the candidate profile ({exp_years}).
 - CRITICAL: NEVER include internal metrics or scores (e.g. "match score: 78/100") in the email body or subject. Match scores are strictly internal.
 - Directly tailor the mentioned projects and skills to the specific technologies and requirements listed in the Job Description.
 
@@ -19,12 +26,23 @@ Rules:
 - NO generic fluff, filler phrases, or internal AI scores.
 
 Return ONLY a valid JSON object:
-{
+{{
   "subject": "<compelling email subject line>",
   "body": "<complete email body — plain text, no HTML>",
   "follow_up_day": <integer days after sending to follow up>
-}
+}}
 """
+
+
+class _DynamicEmailPromptProxy(str):
+    def __new__(cls):
+        return super().__new__(cls, build_email_system_prompt())
+
+    def __str__(self):
+        return build_email_system_prompt()
+
+
+EMAIL_DRAFTING_SYSTEM_PROMPT = _DynamicEmailPromptProxy()
 
 
 def build_email_user_prompt(
@@ -36,6 +54,14 @@ def build_email_user_prompt(
     match_score: int = 0,
 ) -> str:
     recruiter_greeting = f"Dear {recruiter_name}" if recruiter_name else "Dear Hiring Manager"
+    name = getattr(settings, "CANDIDATE_NAME", "Candidate")
+    email = getattr(settings, "CANDIDATE_EMAIL", getattr(settings, "EMAIL_ADDRESS", ""))
+    phone = getattr(settings, "CANDIDATE_PHONE", "")
+    exp = getattr(settings, "CANDIDATE_EXPERIENCE_YEARS", "0-2 years")
+
+    contact_info = f"{name}"
+    if email or phone:
+        contact_info += f" ({email} | {phone})"
 
     return f"""
 ## Target Job Opportunity
@@ -47,21 +73,18 @@ def build_email_user_prompt(
 
 ---
 
-## Candidate Background (0-2 Yrs / 1+ Yrs Experience)
+## Candidate Background ({exp} Experience)
 {resume_text[:2000]}
 
 ---
 
 ## Instructions
 - Greeting: "{recruiter_greeting},"
-- Sender Name: Doddi Kamal Kumar (kamalkumar.doddi@gmail.com | +91-9398872099)
+- Sender Name: {contact_info}
 - Draft the email tailored strictly according to what the JD is asking for.
-- State experience accurately as 1+ years / early-career backend & software engineer.
+- State experience accurately based on candidate profile ({exp}).
 - DO NOT mention match score or any numerical score in the email.
-- Sign off with:
-  Best regards,
-  Doddi Kamal Kumar
-  kamalkumar.doddi@gmail.com
-  +91-9398872099
-- Return JSON only.
+- Sign off professionally with {name}.
+
+Return JSON only.
 """

@@ -1,22 +1,17 @@
 """
-Gmail OAuth2 Token Generator.
-Generates a fresh GMAIL_REFRESH_TOKEN for the AI Job Agent.
+Gmail Configuration Guide.
+The AI Job Agent uses direct, permanent Gmail App Passwords (SMTP) for sending cold outreach and alerts.
 
 Usage:
     python scripts/setup_gmail_token.py
 """
 import sys
 from pathlib import Path
-import urllib.parse
-import httpx
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR))
 
-from app.config.settings import GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET
-
-SCOPE = "https://www.googleapis.com/auth/gmail.send"
-REDIRECT_URI = "https://developers.google.com/oauthplayground"
+from app.config.settings import EMAIL_ADDRESS, GMAIL_APP_PASSWORD
 
 
 def main():
@@ -27,30 +22,18 @@ def main():
             pass
 
     print("\n" + "=" * 65)
-    print("🔑 GMAIL OAUTH2 REFRESH TOKEN GENERATOR")
+    print("🔑 GMAIL CONFIGURATION STATUS")
     print("=" * 65)
-
-    if not GMAIL_CLIENT_ID or not GMAIL_CLIENT_SECRET:
-        print("❌ Please set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET in .env first.")
-        return
-
-    print("\nOption 1: Generate via Google OAuth Playground (Recommended - 2 mins)")
-    print("-" * 65)
-    print("1. Open: https://developers.google.com/oauthplayground")
-    print("2. Click the ⚙️ (Settings gear icon) in the top right corner.")
-    print("3. Check 'Use your own OAuth credentials'.")
-    print(f"4. Enter Client ID: {GMAIL_CLIENT_ID}")
-    print(f"5. Enter Client Secret: {GMAIL_CLIENT_SECRET}")
-    print("6. In Step 1 (left side), scroll to 'Gmail API v1' and select:")
-    print("   https://www.googleapis.com/auth/gmail.send")
-    print("7. Click 'Authorize APIs' and log in with your Gmail account.")
-    print("8. In Step 2, click 'Exchange authorization code for tokens'.")
-    print("9. Copy the 'Refresh token' and paste it into your .env as:")
-    print("   GMAIL_REFRESH_TOKEN=your_new_refresh_token_here")
-    print("\n" + "=" * 65)
-    print("💡 Tip to stop tokens from expiring after 7 days:")
-    print("   In Google Cloud Console -> 'OAuth consent screen' ->")
-    print("   Change 'Publishing status' from 'Testing' to 'In production'.")
+    print("Note: The AI Job Agent now uses permanent Google App Passwords via SMTP.")
+    print("No OAuth tokens or client secrets are required.\n")
+    print(f"Current Configured Email:        {EMAIL_ADDRESS or 'NOT SET'}")
+    print(f"Current App Password Configured: {'✅ YES' if GMAIL_APP_PASSWORD else '❌ NOT SET'}")
+    print("\nHow each candidate gets a Google App Password (takes 1 minute):")
+    print("1. Visit https://myaccount.google.com/security")
+    print("2. Ensure 2-Step Verification is turned ON.")
+    print("3. Search for 'App passwords' or visit https://myaccount.google.com/apppasswords")
+    print("4. Name it 'AI Job Agent' and click Create.")
+    print("5. Copy the 16-character password and paste it into candidates.json or .env.")
     print("=" * 65 + "\n")
 
 

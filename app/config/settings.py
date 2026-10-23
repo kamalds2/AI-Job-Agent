@@ -22,14 +22,6 @@ OPENAI_API_KEY: Optional[str] = os.getenv("OPENAI_API_KEY")
 CLAUDE_MODEL: str = os.getenv("CLAUDE_MODEL", "claude-sonnet-4-5")
 LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "gemini").lower()  # gemini | claude | openai | auto
 
-# ── Gmail ─────────────────────────────────────────────────
-GMAIL_CLIENT_ID: Optional[str] = os.getenv("GMAIL_CLIENT_ID")
-GMAIL_CLIENT_SECRET: Optional[str] = os.getenv("GMAIL_CLIENT_SECRET")
-GMAIL_REFRESH_TOKEN: Optional[str] = os.getenv("GMAIL_REFRESH_TOKEN")
-GMAIL_APP_PASSWORD: Optional[str] = os.getenv("GMAIL_APP_PASSWORD")
-EMAIL_ADDRESS: Optional[str] = os.getenv("EMAIL_ADDRESS")
-
-
 # ── Job Board Credentials ─────────────────────────────────
 JOB_BOARD_EMAIL: str = os.getenv("JOB_BOARD_EMAIL", "kamalkumar.doddi@gmail.com")
 JOB_BOARD_PASSWORD: str = os.getenv("JOB_BOARD_PASSWORD", "Dk@052001")
@@ -46,46 +38,41 @@ MOCK_SCORING: bool = os.getenv("MOCK_SCORING", "false").lower() == "true"
 # Phase 1: LinkedIn Recruiter Feed & HR Cold Outreach
 # Phase 2: Multi-Board Browser Auto-Apply (LinkedIn, YC, Hirist, Cutshort)
 # Phase 3: Global Career Sites (Excel) & Aggregator Connected Jobs Browser Auto-Apply
-ENABLE_PHASE_1: bool = os.getenv("ENABLE_PHASE_1", "true").lower() in ("true", "1", "yes")
-ENABLE_PHASE_2: bool = os.getenv("ENABLE_PHASE_2", "true").lower() in ("true", "1", "yes")
+ENABLE_PHASE_1: bool = os.getenv("ENABLE_PHASE_1", "false").lower() in ("true", "1", "yes")
+ENABLE_PHASE_2: bool = os.getenv("ENABLE_PHASE_2", "false").lower() in ("true", "1", "yes")
 ENABLE_PHASE_3: bool = os.getenv("ENABLE_PHASE_3", "true").lower() in ("true", "1", "yes")
 
-# ── Resume ────────────────────────────────────────────────
-MASTER_RESUME_PATH: Path = BASE_DIR / "resumes" / "Kamal_Kumar_Java_AI_Developer_ATS.pdf"
+# ── Resume & Output Paths ─────────────────────────────────
 RESUMES_DIR: Path = BASE_DIR / "resumes"
 REPORTS_DIR: Path = BASE_DIR / "reports"
 
 # ── Logging ───────────────────────────────────────────────
 LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
 
-# ── Candidate Profile (for AI scoring context) ────────────
-CANDIDATE_NAME: str = os.getenv("CANDIDATE_NAME", "Doddi Kamal Kumar")
-CANDIDATE_PHONE: str = os.getenv("CANDIDATE_PHONE", "+91-9398872099")
-CANDIDATE_EMAIL: str = os.getenv("CANDIDATE_EMAIL", os.getenv("EMAIL_ADDRESS", "kamalkumar.doddi@gmail.com"))
-CANDIDATE_LINKEDIN: str = os.getenv("CANDIDATE_LINKEDIN", "https://linkedin.com/in/kamal-doddi-6422b7279")
-CANDIDATE_LOCATION: str = os.getenv("CANDIDATE_LOCATION", "Hyderabad, India")
-CANDIDATE_GITHUB: str = os.getenv("CANDIDATE_GITHUB", "https://github.com/kamalds2")
-CANDIDATE_EXPERIENCE_YEARS: str = os.getenv("CANDIDATE_EXPERIENCE_YEARS", "0-2 years")
-CANDIDATE_TARGET_ROLES: list[str] = [
-    "Junior Java Developer",
-    "Associate Software Engineer",
-    "Java Developer",
-    "Backend Developer",
-    "Junior Backend Developer",
-    "Spring Boot Developer",
-    "Software Engineer (0-2 years)",
-    "Entry Level Software Engineer",
-    "Full Stack Developer",
-    "AI Engineer",
-    "Python Developer",
-    "API Developer",
-]
-CANDIDATE_TARGET_LOCATIONS: list[str] = ["Remote", "India", "Hyderabad", "Bangalore", "Chennai"]
-CANDIDATE_SKILLS: list[str] = [
-    "Java", "Spring Boot", "Spring Framework", "Microservices",
-    "Python", "FastAPI", "REST API",
-    "AWS", "Docker", "Kubernetes",
-    "SQL", "PostgreSQL", "MySQL",
-    "LangChain", "LangGraph", "AI Agents",
-    "Git", "CI/CD",
-]
+# ── Multi-Candidate Profile Integration ───────────────────
+from app.config.candidates import (
+    CandidateProfile,
+    get_active_candidate,
+    get_candidate_profile,
+    list_candidate_ids,
+    list_candidates,
+    set_active_candidate,
+)
+
+# Resolve default active candidate profile
+_active_profile: CandidateProfile = get_active_candidate()
+
+# Active Candidate Credentials & Profile
+CANDIDATE_NAME: str = os.getenv("CANDIDATE_NAME", _active_profile.name)
+CANDIDATE_PHONE: str = os.getenv("CANDIDATE_PHONE", _active_profile.phone)
+CANDIDATE_EMAIL: str = os.getenv("CANDIDATE_EMAIL", os.getenv("EMAIL_ADDRESS", _active_profile.email))
+EMAIL_ADDRESS: Optional[str] = CANDIDATE_EMAIL
+GMAIL_APP_PASSWORD: Optional[str] = os.getenv("GMAIL_APP_PASSWORD", _active_profile.gmail_app_password)
+CANDIDATE_LINKEDIN: str = os.getenv("CANDIDATE_LINKEDIN", _active_profile.linkedin)
+CANDIDATE_LOCATION: str = os.getenv("CANDIDATE_LOCATION", _active_profile.location)
+CANDIDATE_GITHUB: str = os.getenv("CANDIDATE_GITHUB", _active_profile.github)
+CANDIDATE_EXPERIENCE_YEARS: str = os.getenv("CANDIDATE_EXPERIENCE_YEARS", _active_profile.experience_years)
+CANDIDATE_TARGET_ROLES: list[str] = _active_profile.target_roles
+CANDIDATE_TARGET_LOCATIONS: list[str] = _active_profile.target_locations
+CANDIDATE_SKILLS: list[str] = _active_profile.skills
+MASTER_RESUME_PATH: Path = _active_profile.absolute_resume_path

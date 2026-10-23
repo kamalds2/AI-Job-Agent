@@ -30,9 +30,6 @@ from app.config.settings import (
     CLAUDE_MODEL,
     LLM_PROVIDER,
     EMAIL_ADDRESS,
-    GMAIL_CLIENT_ID,
-    GMAIL_CLIENT_SECRET,
-    GMAIL_REFRESH_TOKEN,
     GMAIL_APP_PASSWORD,
     DRY_RUN,
     CANDIDATE_NAME,
@@ -45,8 +42,6 @@ from app.utils.gemini_client import GeminiClient, get_gemini_client
 
 logger = logging.getLogger(__name__)
 
-GMAIL_TOKEN_URL = "https://oauth2.googleapis.com/token"
-GMAIL_SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
 SSL_VERIFY = False if sys.platform == "win32" else True
 
 
@@ -281,29 +276,6 @@ class EmailService:
 
     # ── Gmail OAuth ────────────────────────────────────────────────
 
-    def _get_access_token(self) -> Optional[str]:
-        """Get fresh Gmail access token using refresh token."""
-        if not GMAIL_REFRESH_TOKEN:
-            logger.warning("GMAIL_REFRESH_TOKEN not set — email sending disabled")
-            return None
-        try:
-            resp = httpx.post(
-                GMAIL_TOKEN_URL,
-                data={
-                    "client_id": GMAIL_CLIENT_ID,
-                    "client_secret": GMAIL_CLIENT_SECRET,
-                    "refresh_token": GMAIL_REFRESH_TOKEN,
-                    "grant_type": "refresh_token",
-                },
-                verify=SSL_VERIFY,
-            )
-            resp.raise_for_status()
-            self._access_token = resp.json()["access_token"]
-            return self._access_token
-        except Exception as e:
-            logger.error(f"Gmail token refresh failed: {e}")
-            return None
-
     def send_email(
         self,
         to_email: str,
@@ -311,20 +283,27 @@ class EmailService:
         body: str,
         pdf_attachment_path: Optional[str] = None,
         attachment_path: Optional[str] = None,
+        from_email: Optional[str] = None,
+        from_name: Optional[str] = None,
+        app_password: Optional[str] = None,
         **kwargs,
     ) -> bool:
-        """Send email via Gmail App Password (SMTP) or Gmail OAuth2 API with optional PDF / Excel attachment."""
+        """Send email via Gmail App Password (SMTP) with optional PDF / Excel attachment."""
+        sender_email = from_email or os.getenv("EMAIL_ADDRESS") or EMAIL_ADDRESS
+        sender_name = from_name or os.getenv("CANDIDATE_NAME") or CANDIDATE_NAME or "AI Job Agent"
+        password = app_password or os.getenv("GMAIL_APP_PASSWORD") or GMAIL_APP_PASSWORD
+
         if DRY_RUN:
-            logger.info(f"[DRY RUN] Would send email to {to_email}: '{subject}'")
+            logger.info(f"[DRY RUN] Would send email from {sender_name} <{sender_email}> to {to_email}: '{subject}'")
             return True
 
-        if not EMAIL_ADDRESS:
+        if not sender_email:
             logger.warning("EMAIL_ADDRESS not set — skipping send")
             return False
 
         # Build MIMEMultipart email message
         msg = MIMEMultipart()
-        msg["From"] = f"{CANDIDATE_NAME} <{EMAIL_ADDRESS}>"
+        msg["From"] = f"{sender_name} <{sender_email}>"
         msg["To"] = to_email
         msg["Subject"] = subject
         msg.attach(MIMEText(body, "plain"))
@@ -345,47 +324,35 @@ class EmailService:
                 msg.attach(part)
                 logger.info(f"Attached {filename} ({subtype}) to email")
 
-        # ── Method 1: Permanent Gmail App Password (SMTP) ────────────
-        app_password = GMAIL_APP_PASSWORD or os.getenv("GMAIL_APP_PASSWORD")
-        if app_password:
-            clean_password = app_password.replace(" ", "").strip()
+        # ── Gmail App Password (SMTP) ─────────────────────────────────
+        if password:
+            clean_password = password.replace(" ", "").strip()
+            # Try SSL port 465 first (most reliable on Windows), then fallback to TLS port 587
             try:
                 context = ssl.create_default_context()
                 if sys.platform == "win32":
                     context.check_hostname = False
                     context.verify_mode = ssl.CERT_NONE
 
-                with smtplib.SMTP("smtp.gmail.com", 587) as server:
-                    server.ehlo()
-                    server.starttls(context=context)
-                    server.ehlo()
-                    server.login(EMAIL_ADDRESS, clean_password)
-                    server.sendmail(EMAIL_ADDRESS, to_email, msg.as_string())
-
-                logger.info(f"Email sent via Gmail SMTP to {to_email}: '{subject}'")
-                return True
+                try:
+                    with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=context, timeout=20) as server:
+                        server.login(sender_email, clean_password)
+                        server.sendmail(sender_email, to_email, msg.as_string())
+                    logger.info(f"Email sent via Gmail SSL SMTP to {to_email}: '{subject}'")
+                    return True
+                except Exception as ssl_err:
+                    logger.debug(f"SSL 465 retry with TLS 587: {ssl_err}")
+                    with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
+                        server.ehlo()
+                        server.starttls(context=context)
+                        server.ehlo()
+                        server.login(sender_email, clean_password)
+                        server.sendmail(sender_email, to_email, msg.as_string())
+                    logger.info(f"Email sent via Gmail TLS SMTP to {to_email}: '{subject}'")
+                    return True
             except Exception as e:
-                logger.error(f"Gmail SMTP send failed to {to_email}: {e}")
+                logger.error(f"Gmail SMTP send failed from {sender_email} to {to_email}: {e}")
+                return False
 
-        # ── Method 2: Gmail OAuth2 API ──────────────────────────────
-        access_token = self._get_access_token()
-        if access_token:
-            try:
-                raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
-                resp = httpx.post(
-                    GMAIL_SEND_URL,
-                    headers={
-                        "Authorization": f"Bearer {access_token}",
-                        "Content-Type": "application/json",
-                    },
-                    json={"raw": raw},
-                    verify=SSL_VERIFY,
-                )
-                resp.raise_for_status()
-                logger.info(f"Email sent via Gmail OAuth2 to {to_email}: '{subject}'")
-                return True
-            except Exception as e:
-                logger.error(f"Gmail OAuth2 API send failed to {to_email}: {e}")
-
-        logger.error(f"No valid Gmail authentication method succeeded for sending to {to_email}")
+        logger.error(f"No GMAIL_APP_PASSWORD available for {sender_email}. Please set Google App Password in candidate profile.")
         return False
