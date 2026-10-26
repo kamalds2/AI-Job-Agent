@@ -68,10 +68,42 @@ class CandidateProfile:
                     self.last_name = " ".join(parts[1:])
 
     @property
+    def candidate_resume_dir(self) -> Path:
+        """Dedicated folder for candidate's resume files."""
+        # Check resumes/<candidate_id> or resumes/<name_with_underscores>
+        dir1 = BASE_DIR / "resumes" / self.id
+        if dir1.exists() and dir1.is_dir():
+            return dir1
+        sanitized_name = self.name.replace(" ", "_")
+        dir2 = BASE_DIR / "resumes" / sanitized_name
+        if dir2.exists() and dir2.is_dir():
+            return dir2
+        # Auto-create resumes/<candidate_id> if it doesn't exist yet
+        dir1.mkdir(parents=True, exist_ok=True)
+        return dir1
+
+    @property
     def absolute_resume_path(self) -> Path:
         path = Path(self.master_resume_path)
         if not path.is_absolute():
             path = BASE_DIR / path
+
+        # 1. If path is an existing file, use it
+        if path.is_file():
+            return path
+
+        # 2. If path is a directory, look for any PDF inside
+        if path.is_dir():
+            pdfs = sorted(path.glob("*.pdf"), key=lambda p: p.stat().st_mtime, reverse=True)
+            if pdfs:
+                return pdfs[0]
+
+        # 3. Check candidate's dedicated resume folder resumes/<id>/ or resumes/<name>/
+        cand_dir = self.candidate_resume_dir
+        pdfs = sorted(cand_dir.glob("*.pdf"), key=lambda p: p.stat().st_mtime, reverse=True)
+        if pdfs:
+            return pdfs[0]
+
         return path
 
     def to_dict(self) -> Dict[str, Any]:
@@ -153,8 +185,68 @@ DEFAULT_KAMAL = CandidateProfile(
     ],
 )
 
+DEFAULT_SRINIVAS = CandidateProfile(
+    id="srinivas",
+    name="Meesala Srinivas Rao",
+    first_name="Srinivas",
+    last_name="Meesala",
+    phone="+91-9398646162",
+    email="srinivasrao6162@gmail.com",
+    gmail_app_password="sxibsuygjxebjbrm",
+    linkedin="https://linkedin.com/in/meesala-srinivas-rao",
+    github="",
+    location="Hyderabad, Telangana",
+    target_locations=["Hyderabad", "Bangalore", "Mumbai", "Pune", "Chennai", "Delhi NCR", "India", "Remote"],
+    experience_years="0-1 years (MBA Finance Fresher)",
+    experience_years_numeric=1.0,
+    current_ctc="Fresher",
+    expected_ctc="6-10 LPA",
+    notice_period="Immediate",
+    master_resume_path="resumes/srinivas/resume.pdf",
+    target_roles=[
+        "Financial Analyst",
+        "Investment Banking Analyst",
+        "Equity Research Analyst",
+        "Credit Analyst",
+        "Credit Analyst (Banking)",
+        "Wealth Management / Portfolio Analyst",
+        "Portfolio Analyst",
+        "Financial Research Associate",
+        "Investment Analyst",
+        "Credit Risk Analyst",
+        "Corporate Finance Analyst",
+        "FP&A Associate",
+        "Treasury Analyst",
+        "Commercial Banking Analyst",
+        "Junior Valuation Analyst",
+        "Financial Data Analyst",
+        "Accounts & Finance Associate",
+    ],
+    skills=[
+        "Financial Analysis",
+        "Ratio Analysis",
+        "Investment Analysis",
+        "Portfolio Management",
+        "Corporate Accounting",
+        "Financial Modeling",
+        "Equity Research",
+        "Credit Analysis",
+        "Risk Assessment",
+        "Valuation",
+        "Financial Statement Analysis",
+        "P&L and Balance Sheet Evaluation",
+        "Cash Flow Analysis",
+        "Capital Budgeting",
+        "Working Capital Management",
+        "Financial Reporting",
+        "MS Excel",
+        "MS Word",
+    ],
+)
+
 _CANDIDATE_REGISTRY: Dict[str, CandidateProfile] = {
     "kamal": DEFAULT_KAMAL,
+    "srinivas": DEFAULT_SRINIVAS,
 }
 _ACTIVE_CANDIDATE_ID: str = "kamal"
 
@@ -190,6 +282,8 @@ def load_candidate_profiles() -> Dict[str, CandidateProfile]:
 
     if "kamal" not in _CANDIDATE_REGISTRY:
         _CANDIDATE_REGISTRY["kamal"] = DEFAULT_KAMAL
+    if "srinivas" not in _CANDIDATE_REGISTRY:
+        _CANDIDATE_REGISTRY["srinivas"] = DEFAULT_SRINIVAS
 
     return _CANDIDATE_REGISTRY
 
