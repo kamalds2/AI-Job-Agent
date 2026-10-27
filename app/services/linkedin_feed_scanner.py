@@ -12,11 +12,7 @@ import re
 from datetime import date, datetime
 from urllib.parse import quote_plus
 
-from app.config.settings import (
-    CANDIDATE_NAME,
-    EMAIL_ADDRESS,
-    REPORTS_DIR,
-)
+from app.config import settings
 from app.services.browser_tab_guard import (
     attach_context_blank_tab_monitor,
     clean_and_recover_blank_tabs,
@@ -30,15 +26,13 @@ from app.utils.email_validator import extract_emails_from_text
 logger = logging.getLogger(__name__)
 
 FEED_SEARCH_ROLES = [
-    "Java Backend Developer",
-    "Java Full Stack Developer",
-    "Spring Boot Developer",
-    "Java Developer",
+    "Financial Analyst",
+    "Investment Banking Analyst",
+    "Equity Research Analyst",
+    "Credit Analyst",
     "Junior Software Engineer",
-    "Python Backend Developer",
-    "AI Agent Developer",
-    "Generative AI Engineer",
-    "AWS Cloud Engineer",
+    "Java Developer",
+    "Backend Developer",
 ]
 
 SENIOR_EXP_PATTERNS = [
@@ -72,10 +66,6 @@ COMPANY_SUFFIX_PATTERNS = [
     (r"app$", " App"),
 ]
 
-CHROME_CDP_URL = "http://127.0.0.1:9222"
-AGENT_PROFILE_DATA_DIR = os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data\AgentProfile")
-CHROME_PATH = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
-
 
 class LinkedInFeedScanner:
     """Browser-based LinkedIn hiring post scanner and recruiter outreach agent."""
@@ -93,11 +83,13 @@ class LinkedInFeedScanner:
         from playwright.async_api import async_playwright
         self._playwright = await async_playwright().start()
 
+        browser_type = getattr(settings, "BROWSER_TYPE", "chrome")
+        cdp_port = 9223 if ("edge" in browser_type.lower() or "msedge" in browser_type.lower()) else 9222
+
         self._context, self._page, self._is_cdp = await connect_or_launch_single_chrome(
             self._playwright,
-            cdp_port=9222,
-            user_data_dir=AGENT_PROFILE_DATA_DIR,
-            chrome_path=CHROME_PATH,
+            cdp_port=cdp_port,
+            browser_type=browser_type,
         )
 
         # Rule 1: Clean any stuck about:blank / about:* tabs and attach context monitor
@@ -203,8 +195,8 @@ class LinkedInFeedScanner:
             text_lower
         ))
         
-        # Strong senior titles in the role/headline
-        if re.search(r"\b(?:senior|sr\.?|lead|principal|architect|director|head of|vp)\s+(?:software|developer|engineer|java|python|backend|full\s*stack|cloud)\b", text_lower):
+        # Strong senior titles in the role/headline (Tech & Finance)
+        if re.search(r"\b(?:senior|sr\.?|lead|principal|director|head\s+of|vp|vice\s+president)\s+(?:software|developer|engineer|java|python|backend|full\s*stack|cloud|analyst|finance|financial|banking|investment|portfolio|credit)\b", text_lower):
             return True
 
         # If early career / 0-2 years is explicitly welcomed, do not discard even if upper range is higher
@@ -273,8 +265,15 @@ class LinkedInFeedScanner:
                     # Reject reactions, like, comment, share, hashtags, http links
                     if any(inv in cand_lower for inv in ["reaction", "like", "comment", "share", "send", "#", "http"]):
                         continue
-                    # Must contain a tech / engineering role keyword
-                    if any(k in cand_lower for k in ["developer", "engineer", "architect", "programmer", "specialist", "java", "python", "backend", "full stack", "fullstack", "cloud", "software"]):
+                    # Must contain a tech / engineering / finance / analyst role keyword
+                    keywords = [
+                        "developer", "engineer", "architect", "programmer", "specialist", 
+                        "java", "python", "backend", "full stack", "fullstack", "cloud", "software",
+                        "analyst", "finance", "financial", "banking", "equity", "investment",
+                        "credit", "wealth", "portfolio", "treasury", "valuation", "accounts",
+                        "associate", "fresher", "intern", "trainee"
+                    ]
+                    if any(k in cand_lower for k in keywords):
                         return cand
 
         return searched_role
@@ -572,7 +571,8 @@ class LinkedInFeedScanner:
         log links to Excel, send summary email to candidate.
         """
         logger.info("starting LinkedIn feed hiring post scan")
-        roles_to_scan = roles or FEED_SEARCH_ROLES
+        target_roles = getattr(settings, "CANDIDATE_TARGET_ROLES", None)
+        roles_to_scan = roles or target_roles or FEED_SEARCH_ROLES
         all_posts: list = []
 
         if use_browser:
@@ -687,11 +687,13 @@ class LinkedInFeedScanner:
         except Exception as rpe:
             logger.warning(f"report note: {rpe}")
 
-        if EMAIL_ADDRESS and not dry_run:
+        candidate_email = getattr(settings, "EMAIL_ADDRESS", None) or getattr(settings, "CANDIDATE_EMAIL", None)
+        candidate_name = getattr(settings, "CANDIDATE_NAME", "Candidate")
+        if candidate_email and not dry_run:
             today_str = date.today().strftime("%Y-%m-%d")
             summary_subject = f"[AI Job Agent] LinkedIn Feed Outreach Report -- {today_str}"
             summary_body = (
-                f"Hi {CANDIDATE_NAME},\n\n"
+                f"Hi {candidate_name},\n\n"
                 f"LinkedIn Feed Scan Report for {today_str}.\n\n"
                 f"Metrics:\n"
                 f"- Roles searched: {len(roles_to_scan)}\n"
@@ -703,9 +705,9 @@ class LinkedInFeedScanner:
             )
             try:
                 self.email_service.send_email(
-                    to_email=EMAIL_ADDRESS, subject=summary_subject, body=summary_body,
+                    to_email=candidate_email, subject=summary_subject, body=summary_body,
                     attachment_path=report_path if report_path and os.path.exists(report_path) else None)
-                logger.info(f"summary report sent to {EMAIL_ADDRESS}")
+                logger.info(f"summary report sent to {candidate_email}")
             except Exception as mail_err:
                 logger.warning(f"summary email note: {mail_err}")
 
@@ -720,18 +722,20 @@ class LinkedInFeedScanner:
     async def open_login_window(self):
         """Open a browser window to let the user log in to LinkedIn and save the session."""
         from playwright.async_api import async_playwright
-        os.makedirs(AGENT_PROFILE_DATA_DIR, exist_ok=True)
-        print("Opening LinkedIn login window...")
+        from app.services.browser_tab_guard import get_active_browser_paths
+        b_name, b_exe, b_data = get_active_browser_paths(getattr(settings, "BROWSER_TYPE", "chrome"))
+        os.makedirs(b_data, exist_ok=True)
+        print(f"Opening LinkedIn login window in {b_name}...")
         async with async_playwright() as p:
             try:
                 context = await p.chromium.launch_persistent_context(
-                    user_data_dir=AGENT_PROFILE_DATA_DIR,
-                    executable_path=CHROME_PATH,
+                    user_data_dir=b_data,
+                    executable_path=b_exe,
                     headless=False,
                     args=["--start-maximized"])
             except Exception:
                 context = await p.chromium.launch_persistent_context(
-                    user_data_dir=AGENT_PROFILE_DATA_DIR, headless=False)
+                    user_data_dir=b_data, headless=False)
             page = await context.new_page()
             await page.goto("https://www.linkedin.com/login")
             try:

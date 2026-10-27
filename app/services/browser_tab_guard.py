@@ -19,6 +19,8 @@ logger = logging.getLogger("BrowserTabGuard")
 
 DEFAULT_CHROME_PATH = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 DEFAULT_USER_DATA_DIR = os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data\AgentProfile")
+CDP_PORT_CHROME = 9222
+CDP_PORT_EDGE = 9223
 CDP_PORT = 9222
 
 
@@ -78,7 +80,7 @@ def is_unrelated_or_profile_url(
     # If allowed portal domains are specified (e.g. ['linkedin.com', 'workatastartup.com'])
     if allowed_domains:
         has_allowed = any(dom.lower() in u for dom in allowed_domains)
-        if not has_allowed and not u.startswith("chrome://"):
+        if not has_allowed and not u.startswith("chrome://") and not u.startswith("edge://"):
             return True, "external_unrelated_domain"
 
     return False, "valid"
@@ -262,11 +264,20 @@ def attach_context_blank_tab_monitor(
         logger.warning(f"Could not attach tab guard listener: {e}")
 
 
-def is_cdp_port_open(port: int = CDP_PORT) -> bool:
-    """Check if Chrome remote debugging port is open and listening."""
+def is_cdp_port_open(port: int = CDP_PORT, expected_browser: Optional[str] = None) -> bool:
+    """Check if Chrome or Microsoft Edge remote debugging port is open and matches expected browser."""
     try:
         resp = httpx.get(f"http://127.0.0.1:{port}/json/version", timeout=1.5)
-        return resp.status_code == 200
+        if resp.status_code != 200:
+            return False
+        if expected_browser:
+            b_info = resp.json().get("Browser", "").lower()
+            exp = expected_browser.lower().strip()
+            if "edge" in exp or "edg" in exp or "msedge" in exp:
+                return "edg" in b_info
+            elif "chrome" in exp:
+                return "chrome" in b_info and "edg" not in b_info
+        return True
     except Exception:
         return False
 
@@ -279,9 +290,10 @@ def get_active_browser_paths(
     """
     Resolves (browser_display_name, executable_path, user_data_dir).
     Supports 'chrome' (Google Chrome) and 'edge' (Microsoft Edge).
+    Guarantees strict adherence to the requested browser type.
     """
     b = (browser_type or os.getenv("BROWSER_TYPE", "chrome")).lower().strip()
-    is_edge = "edge" in b or "msedge" in b
+    is_edge = "edge" in b or "msedge" in b or "edg" in b
 
     if is_edge:
         name = "Microsoft Edge"
@@ -303,16 +315,37 @@ def get_active_browser_paths(
         default_data = os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data\AgentProfile")
 
     exe = executable_path or os.getenv("BROWSER_EXECUTABLE_PATH")
+    if exe:
+        exe_lower = exe.lower()
+        if is_edge and ("chrome" in exe_lower and "edge" not in exe_lower):
+            logger.debug("Overriding incompatible Chrome executable with Microsoft Edge for Edge candidate.")
+            exe = None
+        elif not is_edge and ("edge" in exe_lower or "msedge" in exe_lower):
+            logger.debug("Overriding incompatible Edge executable with Google Chrome for Chrome candidate.")
+            exe = None
+
     if not exe or not os.path.exists(exe):
         exe = next((p for p in candidates if os.path.exists(p)), default_exe)
 
-    data_dir = user_data_dir or os.getenv("BROWSER_USER_DATA_DIR") or default_data
+    data_dir = user_data_dir or os.getenv("BROWSER_USER_DATA_DIR")
+    if data_dir:
+        data_lower = data_dir.lower()
+        if is_edge and ("google\\chrome" in data_lower or "google/chrome" in data_lower):
+            logger.debug("Overriding Chrome user data directory with Microsoft Edge profile.")
+            data_dir = None
+        elif not is_edge and ("microsoft\\edge" in data_lower or "microsoft/edge" in data_lower):
+            logger.debug("Overriding Edge user data directory with Google Chrome profile.")
+            data_dir = None
+
+    if not data_dir:
+        data_dir = default_data
+
     return name, exe, data_dir
 
 
 async def connect_or_launch_single_chrome(
     playwright,
-    cdp_port: int = CDP_PORT,
+    cdp_port: Optional[int] = None,
     user_data_dir: Optional[str] = None,
     chrome_path: Optional[str] = None,
     browser_type: Optional[str] = None,
@@ -320,24 +353,33 @@ async def connect_or_launch_single_chrome(
     """
     Rule 2 Implementation:
     Strictly connects to or launches a SINGLE Chrome or Microsoft Edge instance.
-    Prevents spawning duplicate browser instances or multiple profiles.
+    Prevents spawning duplicate browser instances or cross-browser port collisions.
     Returns (context, page, is_cdp).
     """
-    b_name, c_path, u_dir = get_active_browser_paths(browser_type, chrome_path, user_data_dir)
+    b_type = (browser_type or os.getenv("BROWSER_TYPE", "chrome")).lower().strip()
+    is_edge = "edge" in b_type or "msedge" in b_type or "edg" in b_type
 
-    # 1. Check if Chrome debugging port 9222 is already open
-    if not is_cdp_port_open(cdp_port):
-        # Spawn native Chrome with remote debugging port once
+    # Dedicated port selection: Edge uses 9223, Chrome uses 9222
+    if cdp_port is None or (cdp_port == 9222 and is_edge):
+        target_port = CDP_PORT_EDGE if is_edge else CDP_PORT_CHROME
+    else:
+        target_port = cdp_port
+
+    b_name, c_path, u_dir = get_active_browser_paths(b_type, chrome_path, user_data_dir)
+
+    # 1. Check if remote debugging port is already open with the EXPECTED browser
+    if not is_cdp_port_open(target_port, expected_browser=b_type):
+        # Spawn native browser with remote debugging port once
         cmd = [
             c_path,
-            f"--remote-debugging-port={cdp_port}",
+            f"--remote-debugging-port={target_port}",
             f"--user-data-dir={u_dir}",
             "--start-maximized",
             "--no-first-run",
             "--no-default-browser-check",
             "--disable-blink-features=AutomationControlled",
         ]
-        logger.info(f"🚀 Spawning single {b_name} instance on port {cdp_port}...")
+        logger.info(f"🚀 Spawning single {b_name} instance ({os.path.basename(c_path)}) on port {target_port}...")
         try:
             subprocess.Popen(cmd)
         except Exception as e:
@@ -346,13 +388,13 @@ async def connect_or_launch_single_chrome(
         # Wait up to 15 seconds for CDP port to open
         for _ in range(30):
             await asyncio.sleep(0.5)
-            if is_cdp_port_open(cdp_port):
+            if is_cdp_port_open(target_port, expected_browser=b_type):
                 break
 
     # 2. Connect over CDP to the single browser process
-    if is_cdp_port_open(cdp_port):
-        logger.info(f"🔌 Connecting to single {b_name} over CDP (http://127.0.0.1:{cdp_port})...")
-        browser = await playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{cdp_port}", timeout=15000)
+    if is_cdp_port_open(target_port, expected_browser=b_type):
+        logger.info(f"🔌 Connecting to single {b_name} over CDP (http://127.0.0.1:{target_port})...")
+        browser = await playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{target_port}", timeout=15000)
         contexts = browser.contexts
         context = contexts[0] if contexts else await browser.new_context()
         pages = context.pages

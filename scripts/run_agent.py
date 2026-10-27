@@ -134,9 +134,12 @@ async def run_pipeline_for_candidate(
 
         print("━" * 75)
         print(f"📨 [PHASE 1/3] EXECUTING LINKEDIN RECRUITER FEED & HR OUTREACH FOR {profile.name.upper()}...")
+        roles_to_scan = profile.target_roles or getattr(settings, "CANDIDATE_TARGET_ROLES", None)
+        roles_preview = ", ".join((roles_to_scan or [])[:4])
+        print(f"👉 Target Roles ({len(roles_to_scan or [])}): {roles_preview}...")
         print("━" * 75)
         scanner = LinkedInFeedScanner()
-        phase1_result = await scanner.scan_posts_and_outreach(dry_run=args.dry_run)
+        phase1_result = await scanner.scan_posts_and_outreach(roles=roles_to_scan, dry_run=args.dry_run)
         candidate_results["phase1"] = phase1_result
 
         print(f"\n✅ [Phase 1 Complete — {profile.name}]:")

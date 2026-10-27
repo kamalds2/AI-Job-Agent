@@ -87,16 +87,21 @@ class SharedBrowserClient:
         browser_executable_path: Optional[str] = None,
         dry_run: bool = False,
     ):
-        self.cdp_port = cdp_port
-        from app.services.browser_tab_guard import get_active_browser_paths
         active_b = os.getenv("BROWSER_TYPE", "chrome")
+        is_edge = "edge" in active_b.lower() or "msedge" in active_b.lower() or "edg" in active_b.lower()
+        if cdp_port == 9222 and is_edge:
+            self.cdp_port = 9223
+        else:
+            self.cdp_port = cdp_port
+
+        from app.services.browser_tab_guard import get_active_browser_paths
         self.browser_name, default_exe, default_dir = get_active_browser_paths(
             browser_type=active_b,
             executable_path=browser_executable_path,
             user_data_dir=user_data_dir,
         )
-        self.browser_path = browser_executable_path or default_exe
-        self.user_data_dir = user_data_dir or default_dir
+        self.browser_path = default_exe
+        self.user_data_dir = default_dir
 
         self.dry_run = dry_run
         self._playwright = None
@@ -111,12 +116,9 @@ class SharedBrowserClient:
         self.email_service = EmailService()
 
     def is_cdp_port_open(self) -> bool:
-        """Check if CDP remote debugging port responds."""
-        try:
-            r = httpx.get(f"http://127.0.0.1:{self.cdp_port}/json/version", timeout=1.5)
-            return r.status_code == 200
-        except Exception:
-            return False
+        """Check if CDP remote debugging port responds and matches expected browser."""
+        from app.services.browser_tab_guard import is_cdp_port_open
+        return is_cdp_port_open(self.cdp_port, expected_browser=os.getenv("BROWSER_TYPE", "chrome"))
 
     def _launch_native_browser(self):
         """Spawns real browser with remote debugging on port 9222."""

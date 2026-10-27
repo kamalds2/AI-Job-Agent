@@ -134,8 +134,10 @@ class GlobalCareerSitesAgent:
         chrome_path: Optional[str] = None,
         dry_run: bool = False,
     ):
-        self.cdp_port = cdp_port
-        self.user_data_dir = user_data_dir or os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data\AgentProfile")
+        b_type = os.getenv("BROWSER_TYPE", "chrome")
+        is_edge = "edge" in b_type.lower() or "msedge" in b_type.lower() or "edg" in b_type.lower()
+        self.cdp_port = 9223 if (cdp_port == 9222 and is_edge) else cdp_port
+        self.user_data_dir = user_data_dir
         self.chrome_path = chrome_path
         self.dry_run = dry_run
 
@@ -352,11 +354,13 @@ class GlobalCareerSitesAgent:
         from playwright.async_api import async_playwright
         self._playwright = await async_playwright().start()
 
+        b_type = os.getenv("BROWSER_TYPE", "chrome")
         self._context, self._page, self._is_cdp = await connect_or_launch_single_chrome(
             self._playwright,
             cdp_port=self.cdp_port,
             user_data_dir=self.user_data_dir,
             chrome_path=self.chrome_path,
+            browser_type=b_type,
         )
 
         # Tab Guard: Auto close any stray about:blank or popups without disrupting work
