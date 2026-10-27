@@ -47,6 +47,7 @@ class CandidateProfile:
     expected_ctc: str = "8-12 LPA"
     notice_period: str = "Immediate"
     master_resume_path: str = "resumes/Kamal_Kumar_Java_AI_Developer_ATS.pdf"
+    browser: str = "chrome"  # "chrome" | "edge"
     target_roles: List[str] = field(default_factory=list)
     skills: List[str] = field(default_factory=list)
 
@@ -106,12 +107,45 @@ class CandidateProfile:
 
         return path
 
+    @property
+    def browser_name(self) -> str:
+        b = (self.browser or "chrome").lower().strip()
+        if "edge" in b or "msedge" in b:
+            return "edge"
+        return "chrome"
+
+    @property
+    def browser_executable_path(self) -> str:
+        """Resolve path to Chrome or Edge executable on Windows."""
+        if self.browser_name == "edge":
+            edge_candidates = [
+                r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+                os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe"),
+            ]
+            return next((p for p in edge_candidates if os.path.exists(p)), edge_candidates[0])
+        else:
+            chrome_candidates = [
+                r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+                os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+            ]
+            return next((p for p in chrome_candidates if os.path.exists(p)), chrome_candidates[0])
+
+    @property
+    def browser_user_data_dir(self) -> str:
+        """Dedicated user data dir for session persistence."""
+        if self.browser_name == "edge":
+            return os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Edge\User Data\AgentProfile")
+        return os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data\AgentProfile")
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "id": self.id,
             "name": self.name,
             "first_name": self.first_name,
             "last_name": self.last_name,
+            "browser": self.browser_name,
             "phone": self.phone,
             "email": self.email,
             "gmail_app_password": self.gmail_app_password,
@@ -148,7 +182,8 @@ DEFAULT_KAMAL = CandidateProfile(
     current_ctc="Fresher / 0 LPA",
     expected_ctc="8-12 LPA",
     notice_period="Immediate",
-    master_resume_path="resumes/Kamal_Kumar_Java_AI_Developer_ATS.pdf",
+    master_resume_path="resumes/kamal/Kamal_Kumar_Java_AI_Developer_ATS.pdf",
+    browser="chrome",
     target_roles=[
         "Junior Java Developer",
         "Associate Software Engineer",
@@ -203,6 +238,7 @@ DEFAULT_SRINIVAS = CandidateProfile(
     expected_ctc="6-10 LPA",
     notice_period="Immediate",
     master_resume_path="resumes/srinivas/resume.pdf",
+    browser="edge",
     target_roles=[
         "Financial Analyst",
         "Investment Banking Analyst",
@@ -347,6 +383,9 @@ def set_active_candidate(candidate_id_or_profile: Union[str, CandidateProfile]) 
     os.environ["CANDIDATE_GITHUB"] = profile.github
     os.environ["CANDIDATE_LOCATION"] = profile.location
     os.environ["CANDIDATE_EXPERIENCE_YEARS"] = profile.experience_years
+    os.environ["BROWSER_TYPE"] = profile.browser_name
+    os.environ["BROWSER_EXECUTABLE_PATH"] = profile.browser_executable_path
+    os.environ["BROWSER_USER_DATA_DIR"] = profile.browser_user_data_dir
 
     # Dynamically sync to app.config.settings
     if "app.config.settings" in sys.modules:
@@ -365,9 +404,12 @@ def set_active_candidate(candidate_id_or_profile: Union[str, CandidateProfile]) 
         settings.CANDIDATE_TARGET_ROLES = profile.target_roles
         settings.CANDIDATE_SKILLS = profile.skills
         settings.MASTER_RESUME_PATH = profile.absolute_resume_path
+        settings.BROWSER_TYPE = profile.browser_name
+        settings.BROWSER_EXECUTABLE_PATH = profile.browser_executable_path
+        settings.BROWSER_USER_DATA_DIR = profile.browser_user_data_dir
 
     logger.info(
         f"🎯 Active candidate switched to: [{profile.id.upper()}] {profile.name} "
-        f"({profile.experience_years}) | Resume: {profile.master_resume_path}"
+        f"({profile.experience_years}) | Browser: {profile.browser_name.upper()} | Resume: {profile.master_resume_path}"
     )
     return profile

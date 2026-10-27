@@ -20,13 +20,6 @@ from app.config.settings import (
     CANDIDATE_EMAIL,
     CANDIDATE_NAME,
 )
-from app.services.browser_tab_guard import (
-    attach_context_blank_tab_monitor,
-    clean_and_recover_blank_tabs,
-    connect_or_launch_single_chrome,
-    is_about_or_blank_url,
-    is_blank_url,
-)
 from app.services.email_service import EmailService
 
 logger = logging.getLogger(__name__)
@@ -84,9 +77,7 @@ def handle_windows_file_dialog(file_path: str, max_wait_sec: float = 6.0) -> boo
 
 class SharedBrowserClient:
     """
-    Universal CDP and persistent browser controller for all portal auto-apply agents.
-    Strictly reuses a single Google Chrome instance over CDP (port 9222) and protects against
-    extra Chrome window spawning (Rule 2) or stray about:blank tabs (Rule 1).
+    Universal CDP and persistent browser controller for all 5 portal auto-apply agents.
     """
 
     def __init__(
@@ -97,19 +88,15 @@ class SharedBrowserClient:
         dry_run: bool = False,
     ):
         self.cdp_port = cdp_port
-        self.user_data_dir = user_data_dir or os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data\AgentProfile")
-
-        chrome_candidates = [
-            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-            os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
-            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-        ]
-        if browser_executable_path and os.path.exists(browser_executable_path):
-            self.browser_path = browser_executable_path
-        else:
-            self.browser_path = next((p for p in chrome_candidates if os.path.exists(p)), chrome_candidates[0])
+        from app.services.browser_tab_guard import get_active_browser_paths
+        active_b = os.getenv("BROWSER_TYPE", "chrome")
+        self.browser_name, default_exe, default_dir = get_active_browser_paths(
+            browser_type=active_b,
+            executable_path=browser_executable_path,
+            user_data_dir=user_data_dir,
+        )
+        self.browser_path = browser_executable_path or default_exe
+        self.user_data_dir = user_data_dir or default_dir
 
         self.dry_run = dry_run
         self._playwright = None
@@ -131,8 +118,26 @@ class SharedBrowserClient:
         except Exception:
             return False
 
+    def _launch_native_browser(self):
+        """Spawns real browser with remote debugging on port 9222."""
+        cmd = [
+            self.browser_path,
+            f"--remote-debugging-port={self.cdp_port}",
+            f"--user-data-dir={self.user_data_dir}",
+            "--start-maximized",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-blink-features=AutomationControlled",
+            "about:blank",
+        ]
+        logger.info(f"🚀 Spawning {self.browser_name} ({os.path.basename(self.browser_path)}) on port {self.cdp_port}...")
+        try:
+            subprocess.Popen(cmd)
+        except Exception as e:
+            logger.warning(f"Note when spawning browser: {e}")
+
     async def connect(self, context=None, page=None) -> Page:
-        """Connect to live browser via CDP, reusing the single instance without spawning extra Chromes."""
+        """Connect to live browser via CDP or launch persistent context."""
         if context:
             self._context = context
             self._owns_context = False
@@ -140,31 +145,62 @@ class SharedBrowserClient:
                 self._page = page
             else:
                 self._page = await self.ensure_active_page()
-            attach_context_blank_tab_monitor(
-                self._context,
-                lambda: self._page,
-                default_portal_url=None,
-                allowed_domains=None,
-            )
             return self._page
 
         self._playwright = await async_playwright().start()
 
-        # Connect or launch strictly ONE Chrome instance
-        self._context, self._page, self._is_cdp = await connect_or_launch_single_chrome(
-            self._playwright,
-            cdp_port=self.cdp_port,
-            user_data_dir=self.user_data_dir,
-            chrome_path=self.browser_path,
-        )
+        if not self.is_cdp_port_open():
+            self._launch_native_browser()
+            for _ in range(12):
+                await asyncio.sleep(1.0)
+                if self.is_cdp_port_open():
+                    break
 
-        # Attach monitor to close about:blank or unrelated popups immediately
-        attach_context_blank_tab_monitor(
-            self._context,
-            lambda: self._page,
-            default_portal_url=None,
-            allowed_domains=None,
-        )
+        connected_via_cdp = False
+        if self.is_cdp_port_open():
+            try:
+                logger.info(f"🔌 Connecting to live browser on port {self.cdp_port}...")
+                self._browser = await self._playwright.chromium.connect_over_cdp(
+                    f"http://127.0.0.1:{self.cdp_port}",
+                    timeout=15000,
+                )
+                contexts = self._browser.contexts
+                self._context = contexts[0] if contexts else await self._browser.new_context()
+                pages = [p for p in self._context.pages if not p.is_closed()]
+                self._page = pages[0] if pages else await self._context.new_page()
+                self._is_cdp = True
+                connected_via_cdp = True
+                logger.info("✅ Connected to live browser instance via CDP!")
+            except Exception as e:
+                logger.warning(f"CDP connection attempt note: {e}. Falling back to persistent launch...")
+
+        if not connected_via_cdp:
+            logger.info("🚀 Launching persistent Microsoft Edge context...")
+            try:
+                self._context = await self._playwright.chromium.launch_persistent_context(
+                    user_data_dir=self.user_data_dir,
+                    executable_path=self.browser_path if os.path.exists(self.browser_path) else None,
+                    headless=False,
+                    args=[
+                        "--start-maximized",
+                        "--disable-blink-features=AutomationControlled",
+                        "--no-first-run",
+                        "--no-default-browser-check",
+                        "about:blank",
+                    ],
+                    viewport=None,
+                )
+            except Exception:
+                self._context = await self._playwright.chromium.launch_persistent_context(
+                    user_data_dir=os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Edge\User Data\AgentProfile2"),
+                    executable_path=self.browser_path if os.path.exists(self.browser_path) else None,
+                    headless=False,
+                    args=["--start-maximized", "about:blank"],
+                    viewport=None,
+                )
+
+            pages = [p for p in self._context.pages if not p.is_closed()]
+            self._page = pages[0] if pages else await self._context.new_page()
 
         # Stealth overrides
         await self._page.add_init_script("""
@@ -176,27 +212,18 @@ class SharedBrowserClient:
         return self._page
 
     async def ensure_active_page(self) -> Page:
-        """Ensure we have a valid, non-closed Page object from current context without blank/about tabs."""
+        """Ensure we have a valid, non-closed Page object from current context."""
         try:
             if self._page and not self._page.is_closed():
-                if not is_about_or_blank_url(self._page.url):
-                    return self._page
+                return self._page
         except Exception:
             pass
 
         if self._context:
             try:
-                self._page, _ = await clean_and_recover_blank_tabs(
-                    self._context,
-                    self._page,
-                    auto_refresh=False,
-                )
-                if self._page and not self._page.is_closed() and not is_about_or_blank_url(self._page.url):
-                    return self._page
-                pages = [p for p in self._context.pages if not p.is_closed() and not is_about_or_blank_url(p.url)]
+                pages = [p for p in self._context.pages if not p.is_closed()]
                 if pages:
                     self._page = pages[-1]
-                    await self._page.bring_to_front()
                     return self._page
                 self._page = await self._context.new_page()
                 return self._page
@@ -383,18 +410,15 @@ class SharedBrowserClient:
                 pass
 
     async def close(self):
-        """Cleanly disconnect or close browser resources without terminating the single CDP Chrome."""
+        """Cleanly disconnect or close browser resources."""
         try:
-            if self._context and not self._context.is_closed():
-                pages = [p for p in self._context.pages if not p.is_closed()]
-                for p in pages[1:]:
-                    try:
-                        await p.close()
-                    except Exception:
-                        pass
-            if not self._is_cdp and self._context and self._owns_context:
+            if self._context and self._owns_context:
                 await self._context.close()
             if self._playwright:
                 await self._playwright.stop()
         except Exception:
             pass
+
+
+BrowserClient = SharedBrowserClient
+

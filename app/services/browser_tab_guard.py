@@ -271,20 +271,59 @@ def is_cdp_port_open(port: int = CDP_PORT) -> bool:
         return False
 
 
+def get_active_browser_paths(
+    browser_type: Optional[str] = None,
+    executable_path: Optional[str] = None,
+    user_data_dir: Optional[str] = None,
+) -> Tuple[str, str, str]:
+    """
+    Resolves (browser_display_name, executable_path, user_data_dir).
+    Supports 'chrome' (Google Chrome) and 'edge' (Microsoft Edge).
+    """
+    b = (browser_type or os.getenv("BROWSER_TYPE", "chrome")).lower().strip()
+    is_edge = "edge" in b or "msedge" in b
+
+    if is_edge:
+        name = "Microsoft Edge"
+        default_exe = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+        candidates = [
+            default_exe,
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe"),
+        ]
+        default_data = os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Edge\User Data\AgentProfile")
+    else:
+        name = "Google Chrome"
+        default_exe = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+        candidates = [
+            default_exe,
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+        ]
+        default_data = os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\User Data\AgentProfile")
+
+    exe = executable_path or os.getenv("BROWSER_EXECUTABLE_PATH")
+    if not exe or not os.path.exists(exe):
+        exe = next((p for p in candidates if os.path.exists(p)), default_exe)
+
+    data_dir = user_data_dir or os.getenv("BROWSER_USER_DATA_DIR") or default_data
+    return name, exe, data_dir
+
+
 async def connect_or_launch_single_chrome(
     playwright,
     cdp_port: int = CDP_PORT,
     user_data_dir: Optional[str] = None,
     chrome_path: Optional[str] = None,
+    browser_type: Optional[str] = None,
 ) -> Tuple[BrowserContext, Page, bool]:
     """
     Rule 2 Implementation:
-    Strictly connects to or launches a SINGLE Google Chrome instance.
-    Prevents spawning duplicate Chrome instances or multiple profiles (e.g. AgentProfile2).
+    Strictly connects to or launches a SINGLE Chrome or Microsoft Edge instance.
+    Prevents spawning duplicate browser instances or multiple profiles.
     Returns (context, page, is_cdp).
     """
-    c_path = chrome_path or DEFAULT_CHROME_PATH
-    u_dir = user_data_dir or DEFAULT_USER_DATA_DIR
+    b_name, c_path, u_dir = get_active_browser_paths(browser_type, chrome_path, user_data_dir)
 
     # 1. Check if Chrome debugging port 9222 is already open
     if not is_cdp_port_open(cdp_port):
@@ -298,11 +337,11 @@ async def connect_or_launch_single_chrome(
             "--no-default-browser-check",
             "--disable-blink-features=AutomationControlled",
         ]
-        logger.info(f"🚀 Spawning single Google Chrome instance on port {cdp_port}...")
+        logger.info(f"🚀 Spawning single {b_name} instance on port {cdp_port}...")
         try:
             subprocess.Popen(cmd)
         except Exception as e:
-            logger.warning(f"Note launching native Chrome: {e}")
+            logger.warning(f"Note launching native {b_name}: {e}")
 
         # Wait up to 15 seconds for CDP port to open
         for _ in range(30):
@@ -310,9 +349,9 @@ async def connect_or_launch_single_chrome(
             if is_cdp_port_open(cdp_port):
                 break
 
-    # 2. Connect over CDP to the single Chrome process
+    # 2. Connect over CDP to the single browser process
     if is_cdp_port_open(cdp_port):
-        logger.info(f"🔌 Connecting to single Google Chrome over CDP (http://127.0.0.1:{cdp_port})...")
+        logger.info(f"🔌 Connecting to single {b_name} over CDP (http://127.0.0.1:{cdp_port})...")
         browser = await playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{cdp_port}", timeout=15000)
         contexts = browser.contexts
         context = contexts[0] if contexts else await browser.new_context()
@@ -328,11 +367,11 @@ async def connect_or_launch_single_chrome(
                 except Exception:
                     pass
 
-        logger.info("✅ Connected to single Chrome instance over CDP (Rule 2 enforced)!")
+        logger.info(f"✅ Connected to single {b_name} instance over CDP (Rule 2 enforced)!")
         return context, page, True
 
-    # 3. Fallback: single persistent context with primary user_data_dir only (NEVER AgentProfile2)
-    logger.info("🚀 Launching single persistent Google Chrome context...")
+    # 3. Fallback: single persistent context with primary user_data_dir only
+    logger.info(f"🚀 Launching single persistent {b_name} context...")
     context = await playwright.chromium.launch_persistent_context(
         user_data_dir=u_dir,
         executable_path=c_path,
@@ -357,3 +396,7 @@ async def connect_or_launch_single_chrome(
                 pass
 
     return context, page, False
+
+
+# Alias for multi-browser nomenclature
+connect_or_launch_single_browser = connect_or_launch_single_chrome

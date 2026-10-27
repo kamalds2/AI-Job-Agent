@@ -76,3 +76,6 @@ CANDIDATE_TARGET_ROLES: list[str] = _active_profile.target_roles
 CANDIDATE_TARGET_LOCATIONS: list[str] = _active_profile.target_locations
 CANDIDATE_SKILLS: list[str] = _active_profile.skills
 MASTER_RESUME_PATH: Path = _active_profile.absolute_resume_path
+BROWSER_TYPE: str = os.getenv("BROWSER_TYPE", _active_profile.browser_name)
+BROWSER_EXECUTABLE_PATH: str = os.getenv("BROWSER_EXECUTABLE_PATH", _active_profile.browser_executable_path)
+BROWSER_USER_DATA_DIR: str = os.getenv("BROWSER_USER_DATA_DIR", _active_profile.browser_user_data_dir)

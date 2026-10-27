@@ -32,6 +32,7 @@ CLI Commands:
 import argparse
 import asyncio
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -69,19 +70,19 @@ from app.config.settings import (
 def print_candidates_table():
     """Print available candidates in a clean, human-readable ASCII table."""
     profiles = list_candidates()
-    print("\n" + "=" * 90)
+    print("\n" + "=" * 95)
     print("  👥 REGISTERED CANDIDATE PROFILES")
-    print("=" * 90)
-    print(f"  {'ID':<12} | {'NAME':<24} | {'EXP':<10} | {'EMAIL':<30} | {'RESUME'}")
-    print("-" * 90)
+    print("=" * 95)
+    print(f"  {'ID':<10} | {'NAME':<22} | {'EXP':<10} | {'BROWSER':<8} | {'EMAIL':<28} | {'RESUME'}")
+    print("-" * 95)
     for p in profiles:
         resume_name = Path(p.master_resume_path).name
-        print(f"  {p.id:<12} | {p.name:<24} | {p.experience_years:<10} | {p.email:<30} | {resume_name}")
+        print(f"  {p.id:<10} | {p.name:<22} | {p.experience_years[:10]:<10} | {p.browser_name.upper():<8} | {p.email:<28} | {resume_name}")
         roles_preview = ", ".join(p.target_roles[:4])
         if len(p.target_roles) > 4:
             roles_preview += f" (+{len(p.target_roles) - 4} more)"
         print(f"    └─ Target Roles: {roles_preview}")
-    print("=" * 90 + "\n")
+    print("=" * 95 + "\n")
 
 
 async def run_pipeline_for_candidate(
@@ -94,9 +95,15 @@ async def run_pipeline_for_candidate(
     """Run enabled phases for a specific candidate."""
     profile = set_active_candidate(candidate_id)
 
+    # CLI browser override if provided
+    if getattr(args, "browser", None):
+        profile.browser = args.browser
+        set_active_candidate(profile)
+
     print("\n" + "=" * 75)
     print(f"  🎯 [CANDIDATE WORKFLOW: {profile.name.upper()}] ({profile.id.upper()})")
     print(f"     • Experience:  {profile.experience_years} ({profile.experience_years_numeric} yrs)")
+    print(f"     • Browser:     {profile.browser_name.upper()} ({os.path.basename(profile.browser_executable_path)})")
     print(f"     • Email (SMTP): {profile.email} {'(Google App Password Configured)' if profile.gmail_app_password else '(⚠️ No App Password)'}")
     print(f"     • Resume:      {profile.master_resume_path}")
     print(f"     • Top Roles:   {', '.join(profile.target_roles[:4])}")
@@ -227,6 +234,9 @@ async def main():
     # Phase 2 Portal specifics
     parser.add_argument("--portals", nargs="+", default=None, help="Specific portals for Phase 2: linkedin ycombinator hirist cutshort indeed")
     parser.add_argument("--include-indeed", action="store_true", help="Unpause Indeed browser agent in Phase 2")
+
+    # Browser Selection Override
+    parser.add_argument("--browser", choices=["chrome", "edge"], default=None, help="Browser to use ('chrome' or 'edge'), overrides candidate default")
 
     args = parser.parse_args()
 
