@@ -33,8 +33,10 @@ from typing import Dict, List, Optional
 from urllib.parse import quote_plus
 
 from app.agents.browser_agent.browser_client import SharedBrowserClient
+from app.agents.browser_agent.experience_analyzer import ExperienceAnalyzer
 from app.agents.browser_agent.form_self_healer import FormSelfHealer
 from app.config import settings
+from app.config.candidates import get_active_candidate
 from app.config.settings import (
     CANDIDATE_EMAIL,
     CANDIDATE_LOCATION,
@@ -45,6 +47,7 @@ from app.config.settings import (
 from app.services.job_tracker import JobTracker
 from app.services.resume_service import ResumeService
 from app.services.scoring_service import ScoringService
+from app.services.screening_qa_service import ScreeningQAService
 from app.utils.gemini_client import get_gemini_client
 
 logger = logging.getLogger(__name__)
@@ -172,6 +175,7 @@ class LinkedInBrowserAgent:
         self.resume_service = ResumeService()
         self.scoring_service = ScoringService()
         self.gemini_client = get_gemini_client()
+        self.qa_service = ScreeningQAService()
 
         self.resumes_dir = Path("resumes/linkedin")
         self.resumes_dir.mkdir(parents=True, exist_ok=True)
@@ -253,27 +257,51 @@ class LinkedInBrowserAgent:
         exp_years: float = 1.0,
     ) -> str:
         """Answer application questionnaire fields using candidate profile & rule-based AI."""
+        # 1. First delegate to unified ScreeningQAService (candidate-aware & Gemini-powered)
+        try:
+            qa_res = await self.qa_service.resolve_question_with_ai(
+                question_text=question_text,
+                input_type=field_type,
+                options=options,
+                job_title=job_title,
+                company=company,
+            )
+            if qa_res:
+                return qa_res
+        except Exception as e:
+            logger.debug(f"ScreeningQAService note: {e}")
+
+        # 2. Local fallback using active candidate profile
+        cand = get_active_candidate()
+        cand_name = cand.name if cand else CANDIDATE_NAME
+        first_name = cand.first_name if cand else "Kamal"
+        last_name = cand.last_name if cand else "Doddi"
+        cand_email = cand.email if cand else CANDIDATE_EMAIL
+        cand_phone = (cand.phone if cand else CANDIDATE_PHONE).replace("+91-", "").replace("+91", "").strip()
+        cand_loc = cand.location if cand else CANDIDATE_LOCATION
+        cand_exp = str(int(cand.experience_years_numeric)) if cand else "1"
+
         q_lower = question_text.lower()
 
         # Phone & Contact
         if any(kw in q_lower for kw in ["phone", "mobile", "contact"]):
-            return CANDIDATE_PHONE.replace("+91-", "").replace("+91", "").strip()
+            return cand_phone
 
         # Email
         if "email" in q_lower:
-            return CANDIDATE_EMAIL
+            return cand_email
 
         # Name
         if "first name" in q_lower:
-            return "Kamal Kumar"
+            return first_name
         if "last name" in q_lower:
-            return "Doddi"
+            return last_name
         if "full name" in q_lower or ("name" in q_lower and "company" not in q_lower):
-            return CANDIDATE_NAME
+            return cand_name
 
         # City / Location
         if any(kw in q_lower for kw in ["city", "location", "address"]):
-            return "Hyderabad, India"
+            return cand_loc
 
         # Relocation / Onsite / Hybrid
         if any(w in q_lower for w in ["relocate", "relocation", "work from", "hybrid", "onsite", "in-office", "commute", "travel", "hyderabad", "bengaluru", "bangalore", "mumbai", "pune", "delhi"]):
@@ -300,14 +328,14 @@ class LinkedInBrowserAgent:
         # Years of Experience
         if any(kw in q_lower for kw in ["years of experience", "how many years", "experience"]):
             if field_type in ("number", "tel") or any(w in q_lower for w in ["number", "digit", "decimal"]):
-                return "1"
-            return "1"
+                return cand_exp
+            return cand_exp
 
         # Education & GPA
         if any(kw in q_lower for kw in ["degree", "education", "qualification"]):
             if field_type in ("number", "tel") or any(w in q_lower for w in ["score", "gpa", "percentage", "marks", "cgpa", "decimal"]):
                 return "8.0"
-            return "Master's Degree"  # MBA in Finance
+            return "Master's Degree" if cand and "mba" in cand.experience_years.lower() else "Bachelor's Degree"
         if any(kw in q_lower for kw in ["gpa", "percentage", "score", "marks", "cgpa", "academic"]):
             return "8.0"
 
@@ -327,21 +355,21 @@ class LinkedInBrowserAgent:
         # Expected CTC / Salary
         if "expected" in q_lower and any(w in q_lower for w in ["salary", "ctc", "compensation", "package"]):
             if any(w in q_lower for w in ["in lakh", "in lpa", "in lac", "lpa", "lakhs", "lacs"]):
-                return "5"
+                return "8"
             if any(w in q_lower for w in ["monthly", "per month"]):
-                return "40000"
+                return "65000"
             if options:
                 for opt in options:
                     o_l = opt.lower()
-                    if any(kw in o_l for kw in ["5", "5.0", "4-6", "4 to 6", "500000", "5 lpa"]):
+                    if any(kw in o_l for kw in ["8", "8.0", "6-10", "6 to 10", "800000", "8 lpa"]):
                         return opt
-            return "500000"
+            return "800000"
 
         # General CTC / Salary
         if any(w in q_lower for w in ["salary", "ctc", "compensation", "package"]):
             if any(w in q_lower for w in ["in lakh", "in lpa", "in lac", "lpa", "lakhs", "lacs"]):
-                return "5"
-            return "500000"
+                return "8"
+            return "800000"
 
         # Demographics & Disclosures
         if "gender" in q_lower:
@@ -354,26 +382,6 @@ class LinkedInBrowserAgent:
             return "Yes"
         if "english" in q_lower or "fluent" in q_lower or "proficiency" in q_lower:
             return "Professional" if options and "professional" in [o.lower() for o in options] else "Yes"
-
-        # AI Reasoning Fallback via Gemini Client
-        if self.gemini_client:
-            try:
-                prompt = (
-                    f"You are answering an employment questionnaire for a candidate.\n"
-                    f"Candidate: Doddi Kamal Kumar (Software Engineer, Java & Spring Boot, AI, 2 years experience, immediate joiner, Hyderabad India).\n"
-                    f"Job: {job_title} at {company}\n"
-                    f"Question: {question_text}\n"
-                    f"Field Type: {field_type}\n"
-                    f"Options (if any): {options}\n"
-                    f"Return ONLY the concise exact answer as plain text (e.g. 'Yes', '1', '500000', or an exact option string)."
-                )
-                resp = self.gemini_client.generate_content(prompt=prompt, max_output_tokens=64)
-                if resp and len(resp.strip()) > 0:
-                    clean = resp.strip().replace("```", "").replace('"', '').strip()
-                    logger.info(f"🤖 [AI Screening QA] '{question_text[:40]}' -> '{clean}'")
-                    return clean
-            except Exception as e:
-                logger.debug(f"AI QA fallback note: {e}")
 
         return "Yes" if options and "yes" in [o.lower() for o in options] else "1"
 
@@ -785,9 +793,15 @@ class LinkedInBrowserAgent:
                         }}
                         if (i < cards.length) {{
                             cards[i].scrollIntoView({{ behavior: 'instant', block: 'center' }});
+                            const links = cards[i].querySelectorAll("a");
+                            links.forEach(a => a.removeAttribute("target"));
                             const link = cards[i].querySelector("a.job-card-list__title, a.job-card-container__link, a");
-                            if (link) link.click();
-                            else cards[i].click();
+                            if (link) {{
+                                link.removeAttribute("target");
+                                link.click();
+                            }} else {{
+                                cards[i].click();
+                            }}
                             return true;
                         }}
                         return false;
@@ -874,7 +888,7 @@ class LinkedInBrowserAgent:
                     continue
 
                 # 5. Analyze Experience
-                analysis = FinanceExperienceAnalyzer.analyze(job_title=title, job_description=job_desc)
+                analysis = ExperienceAnalyzer.analyze(job_title=title, job_description=job_desc)
                 if not analysis["eligible"]:
                     logger.info(f"⏩ Skipping '{title}' — {analysis['reason']}")
                     JobTracker.record_job("linkedin", company, title, job_url=job_url, status="SKIPPED_EXP", notes=analysis["reason"])
@@ -1037,7 +1051,6 @@ class LinkedInBrowserAgent:
                     f"keywords={quote_plus(current_role)}&"
                     f"location={quote_plus(location)}&"
                     f"f_TPR=r86400&"
-                    f"f_E=1,2,3&"
                     f"f_AL=true&"
                     f"sortBy=DD&"
                     f"start={start_offset}"
@@ -1047,7 +1060,7 @@ class LinkedInBrowserAgent:
                     await self._page.goto(search_url, wait_until="domcontentloaded", timeout=50000)
                     await asyncio.sleep(3.0)
 
-                    # Check if 0 jobs found on past 24h, broaden to past week
+                    # Check if 0 jobs found on past 24h, broaden to past week and then anytime
                     card_count = await self._page.evaluate("""
                         () => document.querySelectorAll("li[data-occludable-job-id], div.job-card-container, div[data-job-id], li.jobs-search-results__list-item").length
                     """)
@@ -1059,13 +1072,29 @@ class LinkedInBrowserAgent:
                             f"keywords={quote_plus(current_role)}&"
                             f"location={quote_plus(location)}&"
                             f"f_TPR=r604800&"
-                            f"f_E=1,2,3&"
                             f"f_AL=true&"
                             f"sortBy=DD&"
                             f"start={start_offset}"
                         )
                         await self._page.goto(search_url_week, wait_until="domcontentloaded", timeout=50000)
                         await asyncio.sleep(3.0)
+
+                        card_count = await self._page.evaluate("""
+                            () => document.querySelectorAll("li[data-occludable-job-id], div.job-card-container, div[data-job-id], li.jobs-search-results__list-item").length
+                        """)
+
+                        if card_count == 0:
+                            logger.info(f"ℹ️ 0 jobs in past week for '{current_role}', broadening to anytime...")
+                            search_url_anytime = (
+                                f"https://www.linkedin.com/jobs/search/?"
+                                f"keywords={quote_plus(current_role)}&"
+                                f"location={quote_plus(location)}&"
+                                f"f_AL=true&"
+                                f"sortBy=DD&"
+                                f"start={start_offset}"
+                            )
+                            await self._page.goto(search_url_anytime, wait_until="domcontentloaded", timeout=50000)
+                            await asyncio.sleep(3.0)
 
                     results, applied_on_page = await self.extract_and_apply_jobs(
                         target_applied=target_applied - applied_count,

@@ -99,7 +99,7 @@ class SequentialBrowserOrchestrator:
                 try:
                     logger.info("\n>>> STARTING PORTAL: LINKEDIN BROWSER AGENT <<<")
                     page = await self.browser_client.ensure_active_page()
-                    agent = LinkedInBrowserAgent(dry_run=self.dry_run)
+                    agent = LinkedInBrowserAgent(cdp_port=self.cdp_port, user_data_dir=self.user_data_dir, browser_executable_path=self.browser_executable_path, dry_run=self.dry_run)
                     await agent.connect(context=context, page=page)
                     li_results = await agent.run_auto_apply(target_applied=target_per_portal)
                     overall_stats["portals"]["linkedin"] = len(li_results)
@@ -113,7 +113,7 @@ class SequentialBrowserOrchestrator:
                 try:
                     logger.info("\n>>> STARTING PORTAL: INDEED BROWSER AGENT <<<")
                     page = await self.browser_client.ensure_active_page()
-                    agent = IndeedBrowserAgent(dry_run=self.dry_run, is_paused=False)
+                    agent = IndeedBrowserAgent(cdp_port=self.cdp_port, user_data_dir=self.user_data_dir, browser_executable_path=self.browser_executable_path, dry_run=self.dry_run, is_paused=False)
                     await agent.connect(context=context, page=page)
                     ind_results = await agent.run_auto_apply(target_applied=target_per_portal)
                     overall_stats["portals"]["indeed"] = len(ind_results)
@@ -129,7 +129,7 @@ class SequentialBrowserOrchestrator:
                 try:
                     logger.info("\n>>> STARTING PORTAL 3/5: Y COMBINATOR BROWSER AGENT <<<")
                     page = await self.browser_client.ensure_active_page()
-                    agent = YCombinatorBrowserAgent(dry_run=self.dry_run)
+                    agent = YCombinatorBrowserAgent(cdp_port=self.cdp_port, user_data_dir=self.user_data_dir, browser_executable_path=self.browser_executable_path, dry_run=self.dry_run)
                     await agent.connect(context=context, page=page)
                     yc_results = await agent.run_auto_apply(target_applied=target_per_portal)
                     overall_stats["portals"]["ycombinator"] = len(yc_results)
@@ -143,7 +143,7 @@ class SequentialBrowserOrchestrator:
                 try:
                     logger.info("\n>>> STARTING PORTAL 4/5: HIRIST BROWSER AGENT <<<")
                     page = await self.browser_client.ensure_active_page()
-                    agent = HiristBrowserAgent(dry_run=self.dry_run)
+                    agent = HiristBrowserAgent(cdp_port=self.cdp_port, user_data_dir=self.user_data_dir, browser_executable_path=self.browser_executable_path, dry_run=self.dry_run)
                     await agent.connect(context=context, page=page)
                     hir_results = await agent.run_auto_apply(target_applied=target_per_portal)
                     overall_stats["portals"]["hirist"] = len(hir_results)
@@ -157,7 +157,7 @@ class SequentialBrowserOrchestrator:
                 try:
                     logger.info("\n>>> STARTING PORTAL 5/5: CUTSHORT BROWSER AGENT <<<")
                     page = await self.browser_client.ensure_active_page()
-                    agent = CutshortBrowserAgent(dry_run=self.dry_run)
+                    agent = CutshortBrowserAgent(cdp_port=self.cdp_port, user_data_dir=self.user_data_dir, browser_executable_path=self.browser_executable_path, dry_run=self.dry_run)
                     await agent.connect(context=context, page=page)
                     cut_results = await agent.run_auto_apply(target_applied=target_per_portal)
                     overall_stats["portals"]["cutshort"] = len(cut_results)
@@ -167,7 +167,7 @@ class SequentialBrowserOrchestrator:
                     logger.error(f"Cutshort Agent note/error: {cut_err}")
 
             # ── 6. Global Career Sites Browser Agent (Phase 4) ─────────
-            if "career_sites" in active_portals:
+            if "career_sites" in active_portals and CareerSitesBrowserAgent is not None:
                 try:
                     logger.info("\n>>> STARTING PHASE 4: GLOBAL CAREER SITES BROWSER AGENT <<<")
                     page = await self.browser_client.ensure_active_page()

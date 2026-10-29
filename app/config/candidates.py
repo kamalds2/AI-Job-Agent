@@ -115,6 +115,11 @@ class CandidateProfile:
         return "chrome"
 
     @property
+    def browser_cdp_port(self) -> int:
+        """Port for Chrome DevTools Protocol (CDP). 9223 for Edge, 9222 for Chrome."""
+        return 9223 if self.browser_name == "edge" else 9222
+
+    @property
     def browser_executable_path(self) -> str:
         """Resolve path to Chrome or Edge executable on Windows."""
         if self.browser_name == "edge":

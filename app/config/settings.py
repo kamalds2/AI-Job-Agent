@@ -39,8 +39,8 @@ MOCK_SCORING: bool = os.getenv("MOCK_SCORING", "false").lower() == "true"
 # Phase 2: Multi-Board Browser Auto-Apply (LinkedIn, YC, Hirist, Cutshort)
 # Phase 3: Global Career Sites (Excel) & Aggregator Connected Jobs Browser Auto-Apply
 ENABLE_PHASE_1: bool = os.getenv("ENABLE_PHASE_1", "false").lower() in ("true", "1", "yes")
-ENABLE_PHASE_2: bool = os.getenv("ENABLE_PHASE_2", "false").lower() in ("true", "1", "yes")
-ENABLE_PHASE_3: bool = os.getenv("ENABLE_PHASE_3", "true").lower() in ("true", "1", "yes")
+ENABLE_PHASE_2: bool = os.getenv("ENABLE_PHASE_2", "true").lower() in ("true", "1", "yes")
+ENABLE_PHASE_3: bool = os.getenv("ENABLE_PHASE_3", "false").lower() in ("true", "1", "yes")
 
 # ── Resume & Output Paths ─────────────────────────────────
 RESUMES_DIR: Path = BASE_DIR / "resumes"

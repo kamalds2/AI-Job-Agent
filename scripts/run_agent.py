@@ -174,6 +174,9 @@ async def run_pipeline_for_candidate(
         print("━" * 75)
 
         browser_orchestrator = SequentialBrowserOrchestrator(
+            cdp_port=profile.browser_cdp_port,
+            user_data_dir=profile.browser_user_data_dir,
+            browser_executable_path=profile.browser_executable_path,
             dry_run=args.dry_run,
             include_indeed=args.include_indeed,
         )

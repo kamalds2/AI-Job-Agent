@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from app.agents.browser_agent.browser_client import SharedBrowserClient
-from app.agents.browser_agent.experience_analyzer import FinanceExperienceAnalyzer
+from app.agents.browser_agent.experience_analyzer import ExperienceAnalyzer
+from app.config.candidates import get_active_candidate
 from app.config.settings import (
     CANDIDATE_EMAIL,
     CANDIDATE_NAME,
@@ -29,12 +30,19 @@ from app.services.scoring_service import ScoringService
 
 logger = logging.getLogger(__name__)
 
-HIRIST_SEARCH_URL = "https://www.hirist.tech/search/fintech-jobs?query=fintech-jobs&minexp=0&maxexp=1&loc=&sort=&page=0&industry=&posting=3"
+
+def get_hirist_search_url() -> str:
+    """Generate search URL matching active candidate (Tech vs Finance)."""
+    cand = get_active_candidate()
+    is_finance = cand and ("finance" in cand.experience_years.lower() or any("analyst" in r.lower() or "finance" in r.lower() for r in cand.target_roles[:3]))
+    if is_finance:
+        return "https://www.hirist.tech/search/fintech-jobs?query=fintech-jobs&minexp=0&maxexp=1&loc=&sort=&page=0&industry=&posting=3"
+    return "https://www.hirist.tech/search/software-jobs?query=software-jobs&minexp=0&maxexp=2&loc=&sort=&page=0&industry=&posting=3"
 
 
 class HiristBrowserAgent:
     """
-    Portal 4: Hirist Browser Auto-Apply Agent for Finance candidates.
+    Portal 4: Hirist Browser Auto-Apply Agent for Tech and Finance candidates.
     """
 
     def __init__(
@@ -64,7 +72,8 @@ class HiristBrowserAgent:
         self._page = await self.browser_client.connect(context=context, page=page)
 
         logger.info("🔍 Checking Hirist session status...")
-        await self.browser_client.safe_goto(HIRIST_SEARCH_URL, timeout=60000)
+        search_url = get_hirist_search_url()
+        await self.browser_client.safe_goto(search_url, timeout=60000)
         await asyncio.sleep(2.0)
 
         await self.browser_client.wait_for_portal_signin(
@@ -106,14 +115,19 @@ class HiristBrowserAgent:
         max_scroll_attempts = 4
         inspected_keys: set[str] = set()
 
+        search_url = get_hirist_search_url()
+        slug = "fintech-jobs" if "fintech" in search_url else "software-jobs"
+        cand = get_active_candidate()
+        cand_exp = getattr(cand, "experience_years", "0-2 yrs") if cand else "0-2 yrs"
+
         logger.info("\n" + "=" * 65)
-        logger.info(f"🟣 [HIRIST BROWSER AGENT] Starting run (Target: {target_applied} applications, Fresher / 0-1 yrs)")
-        logger.info(f"🔗 Search URL: {HIRIST_SEARCH_URL}")
+        logger.info(f"🟣 [HIRIST BROWSER AGENT] Starting run (Target: {target_applied} applications, {cand_exp})")
+        logger.info(f"🔗 Search URL: {search_url}")
         logger.info("=" * 65)
 
         self._page = await self.browser_client.ensure_active_page()
-        if "fintech-jobs" not in self._page.url:
-            await self.browser_client.safe_goto(HIRIST_SEARCH_URL, timeout=45000)
+        if slug not in self._page.url:
+            await self.browser_client.safe_goto(search_url, timeout=45000)
             await asyncio.sleep(2.5)
 
         while applied_count < target_applied and consecutive_empty_scrolls < max_scroll_attempts:
@@ -184,10 +198,17 @@ class HiristBrowserAgent:
 
                         job_url = urllib.parse.urljoin("https://www.hirist.tech", job_href) if job_href and not job_href.startswith("http") else (job_href or self._page.url)
 
-                        # Verify Finance domain relevance
-                        if not any(kw in (title + " ").lower() for kw in [
-                            "finance", "analyst", "accounting", "banking", "equity", "credit", "audit", "fp&a", "accounts", "fintech"
-                        ]):
+                        # Verify domain relevance matching active candidate
+                        is_finance = cand and ("finance" in cand.experience_years.lower() or any("analyst" in r.lower() or "finance" in r.lower() for r in cand.target_roles[:3]))
+                        if is_finance:
+                            is_relevant = any(kw in (title + " ").lower() for kw in [
+                                "finance", "analyst", "accounting", "banking", "equity", "credit", "audit", "fp&a", "accounts", "fintech", "tax"
+                            ])
+                        else:
+                            is_relevant = any(kw in (title + " ").lower() for kw in [
+                                "software", "developer", "engineer", "backend", "full stack", "fullstack", "frontend", "java", "python", "api", "ai", "web", "associate", "junior", "intern", "cloud", "data", "qa", "test", "sde"
+                            ])
+                        if not is_relevant:
                             continue
 
                         # Check tracker deduplication
@@ -197,8 +218,8 @@ class HiristBrowserAgent:
 
                         full_jd = (await card.inner_text()).strip()
 
-                        # 4. Strict Experience Analyzer (0-1 Years Fresher Only)
-                        exp_check = FinanceExperienceAnalyzer.analyze(title, full_jd)
+                        # 4. Experience Analyzer (candidate-aware)
+                        exp_check = ExperienceAnalyzer.analyze(title, full_jd)
                         if not exp_check["eligible"]:
                             logger.info(f"⏭️ [Experience Filter] Skipped '{title}': {exp_check['reason']}")
                             JobTracker.record_job("hirist", company, title, job_url, status="SKIPPED_EXP", notes=exp_check["reason"])

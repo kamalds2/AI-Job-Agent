@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from app.agents.browser_agent.browser_client import SharedBrowserClient
-from app.agents.browser_agent.experience_analyzer import FinanceExperienceAnalyzer
+from app.agents.browser_agent.experience_analyzer import ExperienceAnalyzer
+from app.config.candidates import get_active_candidate
 from app.config.settings import (
     CANDIDATE_EMAIL,
     CANDIDATE_LOCATION,
@@ -107,7 +108,64 @@ class YCombinatorBrowserAgent:
         )
 
     def generate_pitch(self, company: str, job_title: str, job_description: str) -> str:
-        """Generates tailored founder pitch using Gemini."""
+        """Generates tailored founder pitch using Gemini based on active candidate."""
+        cand = get_active_candidate()
+        is_finance = cand and ("finance" in cand.experience_years.lower() or any("analyst" in r.lower() or "finance" in r.lower() for r in cand.target_roles[:3]))
+
+        if is_finance:
+            cand_name = cand.name if cand else "Meesala Srinivas Rao"
+            cand_skills = ", ".join(cand.skills[:8]) if cand else "Financial Modeling, Ratio Analysis, Valuation, MS Excel"
+            cand_edu = cand.experience_years if cand else "MBA in Finance (2026)"
+            system_instruction = f"""Act as an early-career Finance & Strategy professional applying to a Y Combinator startup.
+Write a punchy, high-impact first-person pitch (under 100 words) addressed to the founders.
+
+Candidate Profile:
+- Name: {cand_name}
+- Education: {cand_edu}
+- Core Competencies: {cand_skills}
+- Availability: Immediate joiner (0 days notice)
+
+Rules:
+1. Under 100 words.
+2. Directly reference 2 specific requirements from the Job Description.
+3. Highlight quantitative analysis, business impact, and rapid execution.
+4. Strictly first-person ("I", "my").
+5. Return ONLY the raw pitch text.
+"""
+            fallback_pitch = (
+                f"Hi Team,\n\n"
+                f"I am excited to apply for the {job_title} role at {company}. "
+                f"With an MBA in Finance and strong proficiency in financial modeling, ratio analysis, valuation, and MS Excel, "
+                f"I bring data-driven analytical depth to support strategic decisions and growth. "
+                f"As an immediate joiner (0 days notice), I would love the chance to contribute to {company}."
+            )
+        else:
+            cand_name = cand.name if cand else "Doddi Kamal Kumar"
+            cand_skills = ", ".join(cand.skills[:8]) if cand else "Java, Spring Boot, Microservices, Python, FastAPI, AI Agents"
+            system_instruction = f"""Act as an expert early-career software and backend engineer applying to a Y Combinator startup.
+Write a punchy, high-impact first-person pitch (under 100 words) addressed to the founders.
+
+Candidate Profile:
+- Name: {cand_name}
+- Education: B.Tech in CSE (2024, CGPA 8.0)
+- Core Competencies: {cand_skills}
+- Availability: Immediate joiner (0 days notice)
+
+Rules:
+1. Under 100 words.
+2. Directly reference 2 specific requirements from the Job Description.
+3. Highlight backend scale, AI automation, and rapid execution.
+4. Strictly first-person ("I", "my").
+5. Return ONLY the raw pitch text.
+"""
+            fallback_pitch = (
+                f"Hi Team,\n\n"
+                f"I am excited to apply for the {job_title} role at {company}. "
+                f"With strong experience in Java, Spring Boot microservices, Python, REST APIs, and building autonomous AI agent workflows (B.Tech CSE 2024), "
+                f"I bring solid engineering rigor, clean code, and production reliability to your engineering team. "
+                f"As an immediate joiner (0 days notice) who is open to relocating anywhere, I would love the chance to contribute to {company}."
+            )
+
         prompt = (
             f"Company: {company}\n"
             f"Role: {job_title}\n"
@@ -118,7 +176,7 @@ class YCombinatorBrowserAgent:
             if self.gemini_client:
                 resp = self.gemini_client.generate_content(
                     prompt=prompt,
-                    system_instruction=YC_PITCH_PROMPT,
+                    system_instruction=system_instruction,
                     max_output_tokens=300,
                 )
                 if resp and len(resp.strip()) >= 30:
@@ -126,14 +184,7 @@ class YCombinatorBrowserAgent:
         except Exception as e:
             logger.warning(f"AI YC pitch generation note: {e}")
 
-        # High quality fallback pitch
-        return (
-            f"Hi Team,\n\n"
-            f"I am excited to apply for the {job_title} role at {company}. "
-            f"With strong experience in Java, Spring Boot microservices, Python, REST APIs, and building autonomous AI agent workflows (B.Tech CSE 2024), "
-            f"I bring solid engineering rigor, clean code, and production reliability to your engineering team. "
-            f"As an immediate joiner (0 days notice) who is open to relocating anywhere, I would love the chance to contribute to {company}."
-        )
+        return fallback_pitch
 
     async def run_auto_apply(
         self,
@@ -141,13 +192,16 @@ class YCombinatorBrowserAgent:
         max_inspect: int = 50,
     ) -> List[Dict]:
         """
-        Applies to YC startup listings matching candidate Finance profile.
+        Applies to YC startup listings matching active candidate profile.
         """
         applied_count = 0
         all_results = []
+        cand = get_active_candidate()
+        cand_exp = getattr(cand, "experience_years", "0-2 yrs") if cand else "0-2 yrs"
+        is_finance = cand and ("finance" in cand.experience_years.lower() or any("analyst" in r.lower() or "finance" in r.lower() for r in cand.target_roles[:3]))
 
         logger.info("\n" + "=" * 65)
-        logger.info(f"🟠 [Y COMBINATOR BROWSER AGENT] Starting run (Target: {target_applied} applications, Fresher / 0-1 yrs)")
+        logger.info(f"🟠 [Y COMBINATOR BROWSER AGENT] Starting run (Target: {target_applied} applications, {cand_exp})")
         logger.info("=" * 65)
 
         try:
@@ -155,7 +209,7 @@ class YCombinatorBrowserAgent:
             await self._page.goto("https://www.workatastartup.com/jobs", wait_until="domcontentloaded", timeout=45000)
             await asyncio.sleep(3.0)
 
-            # Filter or search Finance / Operations roles
+            # Filter or search roles
             job_cards = await self._page.locator("div.job-details, div.job-card, div.w-full.border-b").all()
             logger.info(f"📋 Found {len(job_cards)} job cards on YC Work at a Startup")
 
@@ -174,15 +228,19 @@ class YCombinatorBrowserAgent:
 
                     await card.scroll_into_view_if_needed(timeout=3000)
                     title_el = card.locator("a.job-name, h3, div.font-bold").first
-                    title = await title_el.inner_text() if await title_el.count() > 0 else "Finance Analyst"
+                    title = await title_el.inner_text() if await title_el.count() > 0 else ("Finance Analyst" if is_finance else "Software Engineer")
                     title = title.strip().replace("\n", " ")
 
                     comp_el = card.locator("a.company-name, div.company-name, span.company-name").first
                     company = await comp_el.inner_text() if await comp_el.count() > 0 else "YC Startup"
                     company = company.strip().replace("\n", " ")
 
-                    # Check Finance relevance
-                    if not any(kw in (title + " ").lower() for kw in ["finance", "analyst", "accounting", "operations", "strategy", "fp&a", "risk", "investment"]):
+                    # Check domain relevance matching active candidate
+                    if is_finance:
+                        is_relevant = any(kw in (title + " ").lower() for kw in ["finance", "analyst", "accounting", "operations", "strategy", "fp&a", "risk", "investment"])
+                    else:
+                        is_relevant = any(kw in (title + " ").lower() for kw in ["software", "developer", "engineer", "backend", "full stack", "fullstack", "frontend", "java", "python", "api", "ai", "web", "associate", "junior", "intern", "cloud", "data", "qa", "test", "sde"])
+                    if not is_relevant:
                         continue
 
                     job_url = self._page.url
@@ -191,7 +249,7 @@ class YCombinatorBrowserAgent:
 
                     full_jd = (await card.inner_text()).strip()
 
-                    exp_check = FinanceExperienceAnalyzer.analyze(title, full_jd)
+                    exp_check = ExperienceAnalyzer.analyze(title, full_jd)
                     if not exp_check["eligible"]:
                         continue
 

@@ -23,24 +23,22 @@
           },
           colors: {
             brand: {
-              white: '#ffffff',
-              50: '#fafafa',
-              100: '#f4f4f5',
-              200: '#e4e4e7',
-              300: '#d4d4d8',
-              400: '#a1a1aa',
-              500: '#71717a',
-              600: '#52525b',
-              700: '#3f3f46',
-              800: '#27272a',
-              900: '#18181b',
-              950: '#09090b',
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              neon: '#818cf8',
+              cyan: '#06b6d4',
+              emerald: '#10b981',
+              amber: '#f59e0b',
+              rose: '#f43f5e',
             },
             dark: {
-              bg: '#000000',
-              card: 'rgba(18, 18, 20, 0.85)',
-              border: 'rgba(255, 255, 255, 0.12)',
-              glass: 'rgba(24, 24, 27, 0.70)',
+              bg: '#090D16',
+              card: 'rgba(17, 24, 39, 0.75)',
+              border: 'rgba(255, 255, 255, 0.08)',
+              glass: 'rgba(30, 41, 59, 0.45)',
             }
           }
         }
@@ -55,49 +53,46 @@
 
   <style>
     body {
-      background-color: #000000;
+      background-color: #090D16;
       background-image: 
-        radial-gradient(at 0% 0%, rgba(255, 255, 255, 0.05) 0px, transparent 45%),
-        radial-gradient(at 100% 0%, rgba(255, 255, 255, 0.03) 0px, transparent 40%),
-        radial-gradient(at 50% 100%, rgba(255, 255, 255, 0.04) 0px, transparent 50%);
+        radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(6, 182, 212, 0.12) 0px, transparent 50%),
+        radial-gradient(at 50% 100%, rgba(139, 92, 246, 0.10) 0px, transparent 50%);
       background-attachment: fixed;
     }
     .glass-card {
-      background: rgba(14, 14, 17, 0.85);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      border: 1px solid rgba(255, 255, 255, 0.10);
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
     }
     .glass-card-hover:hover {
-      border-color: rgba(255, 255, 255, 0.30);
-      box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.9), 0 0 20px rgba(255, 255, 255, 0.04);
+      border-color: rgba(99, 102, 241, 0.35);
+      box-shadow: 0 10px 30px -10px rgba(99, 102, 241, 0.2);
     }
     .glow-btn {
-      background: #ffffff;
-      color: #000000;
-      box-shadow: 0 0 20px rgba(255, 255, 255, 0.18);
+      box-shadow: 0 0 20px rgba(99, 102, 241, 0.4);
     }
     .glow-btn:hover {
-      background: #e4e4e7;
-      box-shadow: 0 0 28px rgba(255, 255, 255, 0.35);
+      box-shadow: 0 0 30px rgba(99, 102, 241, 0.7);
     }
     .custom-scrollbar::-webkit-scrollbar {
       width: 6px;
       height: 6px;
     }
     .custom-scrollbar::-webkit-scrollbar-track {
-      background: rgba(12, 12, 14, 0.6);
+      background: rgba(15, 23, 42, 0.5);
     }
     .custom-scrollbar::-webkit-scrollbar-thumb {
-      background: rgba(255, 255, 255, 0.18);
+      background: rgba(99, 102, 241, 0.3);
       border-radius: 4px;
     }
     .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-      background: rgba(255, 255, 255, 0.35);
+      background: rgba(99, 102, 241, 0.6);
     }
     @keyframes pulse-glow {
       0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.4; transform: scale(1.08); }
+      50% { opacity: 0.6; transform: scale(1.05); }
     }
     .pulse-dot {
       animation: pulse-glow 2s infinite ease-in-out;
@@ -105,22 +100,22 @@
   </style>
 </head>
 
-<body class="text-zinc-100 min-h-screen flex flex-col font-sans selection:bg-white selection:text-black">
+<body class="text-slate-100 min-h-screen flex flex-col font-sans selection:bg-brand-500 selection:text-white">
 
   <!-- TOP NAVIGATION HEADER -->
-  <header class="sticky top-0 z-40 w-full glass-card border-b border-white/10 px-4 lg:px-8 py-3.5 flex items-center justify-between shadow-2xl">
+  <header class="sticky top-0 z-40 w-full glass-card border-b border-dark-border px-4 lg:px-8 py-3.5 flex items-center justify-between shadow-2xl">
     <div class="flex items-center space-x-4">
       <!-- KKNN BRAND LOGO -->
       <div class="flex items-center space-x-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-b from-zinc-700 via-zinc-800 to-zinc-950 border border-white/20 flex items-center justify-center shadow-lg shadow-black">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 via-brand-500 to-brand-cyan flex items-center justify-center shadow-lg shadow-brand-500/30">
           <span class="font-extrabold text-white text-lg tracking-wider">KK</span>
         </div>
         <div>
           <div class="flex items-center space-x-2">
-            <h1 class="text-xl font-extrabold text-white tracking-tight">KKNN</h1>
-            <span class="px-2 py-0.5 text-[10px] font-semibold tracking-wider uppercase rounded-full bg-white/10 text-zinc-300 border border-white/20">Auto Agent Hub</span>
+            <h1 class="text-xl font-bold bg-gradient-to-r from-white via-slate-100 to-brand-neon bg-clip-text text-transparent">KKNN</h1>
+            <span class="px-2 py-0.5 text-[10px] font-semibold tracking-wider uppercase rounded-full bg-brand-500/20 text-brand-neon border border-brand-500/30">Auto Agent Hub</span>
           </div>
-          <p class="text-xs text-zinc-400 hidden sm:block">Autonomous Multi-Agent Job Discovery & Outreach Engine</p>
+          <p class="text-xs text-slate-400 hidden sm:block">Autonomous Multi-Agent Job & Recruiter Outreach Platform</p>
         </div>
       </div>
     </div>
@@ -128,22 +123,22 @@
     <!-- Candidate Profile Badge & Action Controls -->
     <div class="flex items-center space-x-3 sm:space-x-4">
       <!-- Live Status Badge -->
-      <div id="statusBadge" class="hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-medium">
-        <span class="w-2 h-2 rounded-full bg-white pulse-dot"></span>
+      <div id="statusBadge" class="hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
         <span id="statusText">SYSTEM ONLINE</span>
       </div>
 
       <!-- Candidate Pill -->
-      <div class="hidden md:flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-zinc-900/90 border border-zinc-800 text-xs">
-        <i data-lucide="user" class="w-3.5 h-3.5 text-zinc-300"></i>
-        <span class="font-medium text-white" id="candidateName">Doddi Kamal Kumar</span>
-        <span class="text-zinc-600">|</span>
-        <span class="text-zinc-400" id="candidateRole">Java Developer & AI Engineer</span>
+      <div class="hidden md:flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700/60 text-xs">
+        <i data-lucide="user" class="w-3.5 h-3.5 text-brand-cyan"></i>
+        <span class="font-medium text-slate-200" id="candidateName">Meesala Srinivas Rao</span>
+        <span class="text-slate-500">|</span>
+        <span class="text-slate-400">MBA Finance Fresher</span>
       </div>
 
       <!-- Start Agent Trigger Button -->
-      <button onclick="openTriggerModal()" class="glow-btn text-black text-xs sm:text-sm font-bold px-4 py-2 rounded-xl flex items-center space-x-2 transition-all transform hover:scale-[1.02] active:scale-95 shadow-lg">
-        <i data-lucide="play" class="w-4 h-4 fill-black text-black"></i>
+      <button onclick="openTriggerModal()" class="glow-btn bg-gradient-to-r from-brand-600 to-brand-cyan hover:from-brand-500 hover:to-cyan-400 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-xl flex items-center space-x-2 transition-all transform hover:scale-[1.02] active:scale-95 shadow-lg">
+        <i data-lucide="play" class="w-4 h-4 fill-white"></i>
         <span>Trigger Agent</span>
       </button>
     </div>
@@ -153,110 +148,100 @@
   <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
 
     <!-- TIMEFRAME FILTER & QUICK STATS BAR -->
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 glass-card p-4 rounded-2xl border border-white/10">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 glass-card p-4 rounded-2xl">
       <div>
         <h2 class="text-lg font-bold text-white flex items-center gap-2">
-          <i data-lucide="activity" class="w-5 h-5 text-zinc-300"></i>
+          <i data-lucide="activity" class="w-5 h-5 text-brand-neon"></i>
           Performance & Analytics Dashboard
         </h2>
-        <p class="text-xs text-zinc-400">Track daily, weekly, and monthly job submissions across all active portals directly from database</p>
+        <p class="text-xs text-slate-400">Track daily, weekly, and monthly job submissions across all active portals</p>
       </div>
 
-      <!-- Calendar Date Range & Timeframe Toggle Buttons -->
-      <div class="flex flex-wrap items-center gap-3">
-        <!-- Date Calendar Inputs -->
-        <div class="flex items-center bg-zinc-950 px-3 py-1.5 rounded-xl border border-zinc-800 text-xs text-zinc-300 gap-2 shadow-inner">
-          <i data-lucide="calendar" class="w-3.5 h-3.5 text-zinc-400"></i>
-          <span class="text-[11px] text-zinc-500 font-semibold uppercase tracking-wider">From</span>
-          <input type="date" id="dateStart" class="bg-zinc-900 border border-zinc-800 rounded px-2 py-0.5 text-white text-xs focus:outline-none focus:border-white [color-scheme:dark]">
-          <span class="text-[11px] text-zinc-500 font-semibold uppercase tracking-wider">To</span>
-          <input type="date" id="dateEnd" class="bg-zinc-900 border border-zinc-800 rounded px-2 py-0.5 text-white text-xs focus:outline-none focus:border-white [color-scheme:dark]">
-          <button onclick="applyDateRangeFilter()" class="px-2.5 py-1 bg-white hover:bg-zinc-200 text-black font-bold rounded-lg text-xs transition-all shadow">Filter</button>
-          <button onclick="resetDateRangeFilter()" id="btnResetDates" class="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg text-xs transition-all hidden" title="Clear Date Filter"><i data-lucide="x" class="w-3 h-3"></i></button>
-        </div>
-
-        <!-- Quick Timeframe Toggle Buttons -->
-        <div class="flex items-center bg-zinc-950 p-1 rounded-xl border border-zinc-800 self-start sm:self-auto">
-          <button onclick="setTimeframe('today')" id="tf-today" class="tf-btn px-3 py-1.5 text-xs font-medium rounded-lg transition-all text-zinc-400 hover:text-white">Today</button>
-          <button onclick="setTimeframe('week')" id="tf-week" class="tf-btn px-3 py-1.5 text-xs font-medium rounded-lg transition-all text-zinc-400 hover:text-white">This Week</button>
-          <button onclick="setTimeframe('month')" id="tf-month" class="tf-btn px-3 py-1.5 text-xs font-medium rounded-lg transition-all text-zinc-400 hover:text-white">This Month</button>
-          <button onclick="setTimeframe('all')" id="tf-all" class="tf-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-black shadow">All-Time</button>
-        </div>
+      <!-- Timeframe Toggle Buttons -->
+      <div class="flex items-center bg-slate-900/80 p-1 rounded-xl border border-slate-800 self-start sm:self-auto">
+        <button onclick="setTimeframe('today')" id="tf-today" class="tf-btn px-3 py-1.5 text-xs font-medium rounded-lg transition-all text-slate-400 hover:text-white">Today</button>
+        <button onclick="setTimeframe('week')" id="tf-week" class="tf-btn px-3 py-1.5 text-xs font-medium rounded-lg transition-all text-slate-400 hover:text-white">This Week</button>
+        <button onclick="setTimeframe('month')" id="tf-month" class="tf-btn px-3 py-1.5 text-xs font-medium rounded-lg transition-all text-slate-400 hover:text-white">This Month</button>
+        <button onclick="setTimeframe('all')" id="tf-all" class="tf-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-brand-600 text-white shadow">All-Time</button>
       </div>
     </div>
 
-    <!-- KPI SUMMARY METRIC CARDS (3 APPLICATION PHASES) -->
+    <!-- KPI SUMMARY METRIC CARDS -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       
-      <!-- KPI 1: Phase 3 Browser Auto-Applied -->
-      <div class="glass-card glass-card-hover p-5 rounded-2xl relative overflow-hidden transition-all border border-white/10">
+      <!-- KPI 1: Total Job Applications -->
+      <div class="glass-card glass-card-hover p-5 rounded-2xl relative overflow-hidden transition-all">
+        <div class="absolute -right-4 -bottom-4 w-24 h-24 bg-brand-500/10 rounded-full blur-xl pointer-events-none"></div>
         <div class="flex items-center justify-between mb-3">
-          <span class="text-xs font-bold uppercase tracking-wider text-zinc-300">Phase 3: Browser Applied</span>
-          <div class="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700 text-white flex items-center justify-center">
+          <span class="text-xs font-medium uppercase tracking-wider text-slate-400">Applications Done</span>
+          <div class="w-8 h-8 rounded-lg bg-brand-500/20 text-brand-neon flex items-center justify-center">
             <i data-lucide="send" class="w-4 h-4"></i>
           </div>
         </div>
         <div class="flex items-baseline space-x-2">
           <span id="kpiTotalApps" class="text-3xl font-extrabold text-white tracking-tight">--</span>
-          <span class="text-xs font-semibold text-zinc-200 bg-white/10 px-2 py-0.5 rounded-md border border-white/20">Auto-Applied</span>
+          <span class="text-xs font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">Active Applied</span>
         </div>
-        <div class="mt-3 flex items-center justify-between text-xs text-zinc-400 border-t border-zinc-800/80 pt-2.5">
-          <span>LinkedIn, YC, Cutshort, Indeed</span>
-          <span class="font-semibold text-zinc-200">Live Agent</span>
+        <div class="mt-3 flex items-center justify-between text-xs text-slate-400 border-t border-slate-800/80 pt-2.5">
+          <span>Dry Run / Verified:</span>
+          <span id="kpiDryRunCount" class="font-semibold text-slate-200">--</span>
         </div>
       </div>
 
-      <!-- KPI 2: Phase 2 Recruiter Outreach Emails -->
-      <div class="glass-card glass-card-hover p-5 rounded-2xl relative overflow-hidden transition-all border border-white/10">
+      <!-- KPI 2: Recruiter Cold Outreach -->
+      <div class="glass-card glass-card-hover p-5 rounded-2xl relative overflow-hidden transition-all">
+        <div class="absolute -right-4 -bottom-4 w-24 h-24 bg-brand-cyan/10 rounded-full blur-xl pointer-events-none"></div>
         <div class="flex items-center justify-between mb-3">
-          <span class="text-xs font-bold uppercase tracking-wider text-zinc-300">Phase 2: HR Outreach Emails</span>
-          <div class="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700 text-white flex items-center justify-center">
-            <i data-lucide="mail-check" class="w-4 h-4"></i>
+          <span class="text-xs font-medium uppercase tracking-wider text-slate-400">HR Outreach Emails</span>
+          <div class="w-8 h-8 rounded-lg bg-brand-cyan/20 text-brand-cyan flex items-center justify-center">
+            <i data-lucide="mail" class="w-4 h-4"></i>
           </div>
         </div>
         <div class="flex items-baseline space-x-2">
           <span id="kpiEmailsSent" class="text-3xl font-extrabold text-white tracking-tight">--</span>
-          <span class="text-xs font-semibold text-zinc-200 bg-white/10 px-2 py-0.5 rounded-md border border-white/20">Verified HR Sent</span>
+          <span class="text-xs font-semibold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded-md border border-cyan-500/20">Verified HR</span>
         </div>
-        <div class="mt-3 flex items-center justify-between text-xs text-zinc-400 border-t border-zinc-800/80 pt-2.5">
-          <span>Excel links excluded</span>
-          <span id="kpiReportsCount" class="font-semibold text-zinc-200">Direct Mails Only</span>
+        <div class="mt-3 flex items-center justify-between text-xs text-slate-400 border-t border-slate-800/80 pt-2.5">
+          <span>Excel HR Reports:</span>
+          <span id="kpiReportsCount" class="font-semibold text-slate-200">--</span>
         </div>
       </div>
 
-      <!-- KPI 3: Phase 1 Sourced Connector Jobs -->
-      <div class="glass-card glass-card-hover p-5 rounded-2xl relative overflow-hidden transition-all border border-white/10">
+      <!-- KPI 3: Average AI Match Score -->
+      <div class="glass-card glass-card-hover p-5 rounded-2xl relative overflow-hidden transition-all">
+        <div class="absolute -right-4 -bottom-4 w-24 h-24 bg-brand-emerald/10 rounded-full blur-xl pointer-events-none"></div>
         <div class="flex items-center justify-between mb-3">
-          <span class="text-xs font-bold uppercase tracking-wider text-zinc-300">Phase 1: Sourced Connector Jobs</span>
-          <div class="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700 text-white flex items-center justify-center">
-            <i data-lucide="compass" class="w-4 h-4"></i>
+          <span class="text-xs font-medium uppercase tracking-wider text-slate-400">Avg AI Match Score</span>
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
           </div>
         </div>
         <div class="flex items-baseline space-x-2">
-          <span id="kpiSourcedCount" class="text-3xl font-extrabold text-white tracking-tight">--</span>
-          <span class="text-xs font-semibold text-zinc-400 bg-zinc-900 px-2 py-0.5 rounded-md border border-zinc-800">Manual Apply</span>
+          <span id="kpiAvgScore" class="text-3xl font-extrabold text-emerald-400 tracking-tight">--%</span>
+          <span class="text-xs font-medium text-slate-400">Gemini Scoring</span>
         </div>
-        <div class="mt-3 flex items-center justify-between text-xs text-zinc-400 border-t border-zinc-800/80 pt-2.5">
-          <span>API Aggregators:</span>
-          <span class="font-semibold text-zinc-300">Candidate Submission</span>
+        <div class="mt-3 flex items-center justify-between text-xs text-slate-400 border-t border-slate-800/80 pt-2.5">
+          <span>Qualified (≥65%):</span>
+          <span id="kpiQualifiedJobs" class="font-semibold text-slate-200">--</span>
         </div>
       </div>
 
       <!-- KPI 4: Tailored ATS Resumes Generated -->
-      <div class="glass-card glass-card-hover p-5 rounded-2xl relative overflow-hidden transition-all border border-white/10">
+      <div class="glass-card glass-card-hover p-5 rounded-2xl relative overflow-hidden transition-all">
+        <div class="absolute -right-4 -bottom-4 w-24 h-24 bg-purple-500/10 rounded-full blur-xl pointer-events-none"></div>
         <div class="flex items-center justify-between mb-3">
-          <span class="text-xs font-bold uppercase tracking-wider text-zinc-300">Tailored Resumes</span>
-          <div class="w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700 text-white flex items-center justify-center">
+          <span class="text-xs font-medium uppercase tracking-wider text-slate-400">Tailored Resumes</span>
+          <div class="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center">
             <i data-lucide="file-text" class="w-4 h-4"></i>
           </div>
         </div>
         <div class="flex items-baseline space-x-2">
           <span id="kpiResumesCount" class="text-3xl font-extrabold text-white tracking-tight">--</span>
-          <span class="text-xs font-semibold text-zinc-200 bg-white/10 px-2 py-0.5 rounded-md border border-white/20">1-Page ATS</span>
+          <span class="text-xs font-semibold text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded-md border border-purple-500/20">1-Page ATS</span>
         </div>
-        <div class="mt-3 flex items-center justify-between text-xs text-zinc-400 border-t border-zinc-800/80 pt-2.5">
-          <span>Avg Match Score:</span>
-          <span id="kpiAvgScore" class="font-semibold text-zinc-200">--%</span>
+        <div class="mt-3 flex items-center justify-between text-xs text-slate-400 border-t border-slate-800/80 pt-2.5">
+          <span>Total Jobs Evaluated:</span>
+          <span id="kpiTotalScanned" class="font-semibold text-slate-200">--</span>
         </div>
       </div>
 
@@ -266,23 +251,16 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       
       <!-- Trend Area Chart (2 cols) -->
-      <div class="lg:col-span-2 glass-card p-5 rounded-2xl space-y-4 border border-white/10">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="lg:col-span-2 glass-card p-5 rounded-2xl space-y-4">
+        <div class="flex items-center justify-between">
           <div>
             <h3 class="font-bold text-white text-base flex items-center gap-2">
-              <i data-lucide="trending-up" class="w-4 h-4 text-zinc-300"></i>
+              <i data-lucide="trending-up" class="w-4 h-4 text-brand-neon"></i>
               Application & Execution Trajectory
             </h3>
-            <p class="text-xs text-zinc-400">Daily browser submissions (Click any point on graph to filter by date & view logs)</p>
+            <p class="text-xs text-slate-400">Daily submissions over the past 14 days</p>
           </div>
-          <!-- Portal Filter Toolbar for Line Graph -->
-          <div class="flex items-center gap-1 bg-zinc-950 p-1 rounded-xl border border-zinc-800 text-xs flex-wrap">
-            <button onclick="filterTrendPortal('all')" id="tp-all" class="tp-btn px-2.5 py-1 rounded-lg font-bold bg-white text-black transition-all">All</button>
-            <button onclick="filterTrendPortal('linkedin')" id="tp-linkedin" class="tp-btn px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white transition-all">LinkedIn</button>
-            <button onclick="filterTrendPortal('ycombinator')" id="tp-ycombinator" class="tp-btn px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white transition-all">YC</button>
-            <button onclick="filterTrendPortal('cutshort')" id="tp-cutshort" class="tp-btn px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white transition-all">Cutshort</button>
-            <button onclick="filterTrendPortal('indeed')" id="tp-indeed" class="tp-btn px-2.5 py-1 rounded-lg text-zinc-400 hover:text-white transition-all">Indeed</button>
-          </div>
+          <span class="px-2.5 py-1 text-xs font-medium bg-slate-800 text-slate-300 rounded-lg border border-slate-700">Daily Volume</span>
         </div>
         <div class="h-64 w-full">
           <canvas id="trendChart"></canvas>
@@ -290,18 +268,18 @@
       </div>
 
       <!-- Portal Breakdown Doughnut Chart (1 col) -->
-      <div class="glass-card p-5 rounded-2xl space-y-4 flex flex-col justify-between border border-white/10">
+      <div class="glass-card p-5 rounded-2xl space-y-4 flex flex-col justify-between">
         <div>
           <h3 class="font-bold text-white text-base flex items-center gap-2">
-            <i data-lucide="pie-chart" class="w-4 h-4 text-zinc-300"></i>
-            Browser Portals Distribution
+            <i data-lucide="pie-chart" class="w-4 h-4 text-brand-cyan"></i>
+            Portal Distribution
           </h3>
-          <p class="text-xs text-zinc-400">Phase 3: Live submissions across automated browser agents</p>
+          <p class="text-xs text-slate-400">Volume across browser agents & API boards</p>
         </div>
         <div class="h-52 relative flex items-center justify-center">
           <canvas id="portalChart"></canvas>
         </div>
-        <div id="portalLegends" class="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-zinc-800/80">
+        <div id="portalLegends" class="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-800/80">
           <!-- Injected via JS -->
         </div>
       </div>
@@ -309,32 +287,26 @@
     </div>
 
     <!-- INTERACTIVE CONTROL TABS & DATA TABLES -->
-    <div class="glass-card rounded-2xl overflow-hidden shadow-2xl border border-white/10">
+    <div class="glass-card rounded-2xl overflow-hidden shadow-2xl">
       
-      <!-- TAB NAVIGATION FOR 3 PHASES -->
-      <div class="border-b border-zinc-800 px-6 pt-4 flex flex-wrap gap-6 text-sm font-semibold">
-        <button onclick="switchTab('tab-applications')" id="btn-tab-applications" class="tab-btn pb-3 border-b-2 border-white text-white flex items-center gap-2 transition-all">
-          <i data-lucide="send" class="w-4 h-4"></i>
-          Phase 3: Browser Auto-Applied
-          <span id="tabCountApps" class="ml-1 text-[11px] px-2 py-0.5 rounded-full bg-white/15 text-white">0</span>
+      <!-- TAB NAVIGATION -->
+      <div class="border-b border-dark-border px-6 pt-4 flex flex-wrap gap-6 text-sm font-semibold">
+        <button onclick="switchTab('tab-applications')" id="btn-tab-applications" class="tab-btn pb-3 border-b-2 border-brand-500 text-brand-neon flex items-center gap-2 transition-all">
+          <i data-lucide="list" class="w-4 h-4"></i>
+          Job Applications Tracker
+          <span id="tabCountApps" class="ml-1 text-[11px] px-2 py-0.5 rounded-full bg-brand-500/20 text-brand-neon">0</span>
         </button>
-        <button onclick="switchTab('tab-sourced')" id="btn-tab-sourced" class="tab-btn pb-3 border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 flex items-center gap-2 transition-all">
-          <i data-lucide="compass" class="w-4 h-4"></i>
-          Phase 1: Sourced Connector Jobs
-          <span id="tabCountSourced" class="ml-1 text-[11px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300">0</span>
+        <button onclick="switchTab('tab-recruiters')" id="btn-tab-recruiters" class="tab-btn pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2 transition-all">
+          <i data-lucide="users" class="w-4 h-4"></i>
+          Recruiter Outreach
         </button>
-        <button onclick="switchTab('tab-recruiters')" id="btn-tab-recruiters" class="tab-btn pb-3 border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 flex items-center gap-2 transition-all">
-          <i data-lucide="mail-check" class="w-4 h-4"></i>
-          Phase 2: HR Outreach Emails
-          <span id="tabCountRecruiters" class="ml-1 text-[11px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300">0</span>
-        </button>
-        <button onclick="switchTab('tab-reports')" id="btn-tab-reports" class="tab-btn pb-3 border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 flex items-center gap-2 transition-all">
+        <button onclick="switchTab('tab-reports')" id="btn-tab-reports" class="tab-btn pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2 transition-all">
           <i data-lucide="folder-down" class="w-4 h-4"></i>
           Reports & Resumes
         </button>
-        <button onclick="switchTab('tab-logs')" id="btn-tab-logs" class="tab-btn pb-3 border-b-2 border-transparent text-zinc-400 hover:text-zinc-200 flex items-center gap-2 transition-all">
+        <button onclick="switchTab('tab-logs')" id="btn-tab-logs" class="tab-btn pb-3 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center gap-2 transition-all">
           <i data-lucide="terminal" class="w-4 h-4"></i>
-          Live Logs & Daily History
+          Live Logs & Trigger Console
         </button>
       </div>
 
@@ -344,15 +316,16 @@
         <!-- Filter Controls -->
         <div class="flex flex-col md:flex-row gap-3 justify-between items-stretch md:items-center">
           <div class="relative flex-1">
-            <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400"></i>
-            <input type="text" id="tableSearch" onkeyup="debounceSearch()" placeholder="Search by job title, company name, or keywords..." class="w-full bg-zinc-900 border border-zinc-700/80 rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-white">
+            <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+            <input type="text" id="tableSearch" onkeyup="debounceSearch()" placeholder="Search by job title, company name, or keywords..." class="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-brand-500">
           </div>
           
           <div class="flex items-center gap-3">
             <!-- Portal Filter Dropdown -->
-            <select id="portalFilter" onchange="loadApplications()" class="bg-zinc-900 border border-zinc-700/80 rounded-xl px-3 py-2 text-xs sm:text-sm text-zinc-300 focus:outline-none focus:border-white">
+            <select id="portalFilter" onchange="loadApplications()" class="bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-300 focus:outline-none focus:border-brand-500">
               <option value="all">All Portals</option>
               <option value="linkedin">LinkedIn</option>
+              <option value="career_sites">Global Career Sites</option>
               <option value="ycombinator">Y Combinator</option>
               <option value="hirist">Hirist</option>
               <option value="cutshort">Cutshort</option>
@@ -360,7 +333,7 @@
             </select>
 
             <!-- Status Filter Dropdown -->
-            <select id="statusFilter" onchange="loadApplications()" class="bg-zinc-900 border border-zinc-700/80 rounded-xl px-3 py-2 text-xs sm:text-sm text-zinc-300 focus:outline-none focus:border-white">
+            <select id="statusFilter" onchange="loadApplications()" class="bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-300 focus:outline-none focus:border-brand-500">
               <option value="all">All Statuses</option>
               <option value="APPLIED">Applied</option>
               <option value="DRY_RUN">Dry Run</option>
@@ -368,16 +341,16 @@
               <option value="SKIPPED">Skipped</option>
             </select>
 
-            <button onclick="loadApplications()" class="p-2 bg-zinc-800 hover:bg-zinc-700 rounded-xl border border-zinc-700 text-zinc-300 transition-all" title="Refresh">
+            <button onclick="loadApplications()" class="p-2 bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 text-slate-300 transition-all" title="Refresh">
               <i data-lucide="refresh-cw" class="w-4 h-4"></i>
             </button>
           </div>
         </div>
 
         <!-- Table Container -->
-        <div class="overflow-x-auto rounded-xl border border-zinc-800 custom-scrollbar">
-          <table class="w-full text-left text-xs sm:text-sm text-zinc-300">
-            <thead class="bg-zinc-900/90 uppercase text-[11px] font-semibold text-zinc-400 border-b border-zinc-800">
+        <div class="overflow-x-auto rounded-xl border border-slate-800/80 custom-scrollbar">
+          <table class="w-full text-left text-xs sm:text-sm text-slate-300">
+            <thead class="bg-slate-900/90 uppercase text-[11px] font-semibold text-slate-400 border-b border-slate-800">
               <tr>
                 <th class="px-4 py-3.5">Job Title</th>
                 <th class="px-4 py-3.5">Company</th>
@@ -388,80 +361,20 @@
                 <th class="px-4 py-3.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody id="applicationsTableBody" class="divide-y divide-zinc-800/60">
+            <tbody id="applicationsTableBody" class="divide-y divide-slate-800/50">
               <tr>
-                <td colspan="7" class="px-4 py-8 text-center text-zinc-500">Loading application records...</td>
+                <td colspan="7" class="px-4 py-8 text-center text-slate-500">Loading application records...</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <!-- Pagination Bar -->
-        <div class="flex items-center justify-between text-xs text-zinc-400 pt-2">
+        <div class="flex items-center justify-between text-xs text-slate-400 pt-2">
           <span id="pageInfo">Showing 1 to 25</span>
           <div class="flex gap-2">
-            <button onclick="prevPage()" id="btnPrevPage" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:pointer-events-none transition-all text-zinc-200">Previous</button>
-            <button onclick="nextPage()" id="btnNextPage" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:pointer-events-none transition-all text-zinc-200">Next</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- TAB 1B: PHASE 1 SOURCED CONNECTOR JOBS (MANUAL APPLY) -->
-      <div id="tab-sourced" class="tab-content p-6 space-y-4 hidden">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 class="font-bold text-white text-base flex items-center gap-2">
-              <i data-lucide="compass" class="w-4 h-4 text-zinc-300"></i>
-              Phase 1: Sourced Connector Jobs (Manual Candidate Submissions)
-            </h3>
-            <p class="text-xs text-zinc-400">Scraped via API connectors (Adzuna, Himalayas, Jobicy, Lever, Arbeitnow) &mdash; candidates apply manually via direct links</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <span class="text-xs text-zinc-400 bg-zinc-900 border border-zinc-800 px-3 py-1.5 rounded-xl font-medium">Excluded from Auto-Applied KPI</span>
-          </div>
-        </div>
-
-        <!-- Filter Controls for Sourced Jobs -->
-        <div class="flex flex-col md:flex-row gap-3 justify-between items-stretch md:items-center">
-          <div class="relative flex-1">
-            <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400"></i>
-            <input type="text" id="sourcedSearch" onkeyup="debounceSourcedSearch()" placeholder="Search sourced jobs by title, company, or keywords..." class="w-full bg-zinc-900 border border-zinc-700/80 rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-white">
-          </div>
-          
-          <div class="flex items-center gap-3">
-            <button onclick="loadSourcedJobs()" class="p-2 bg-zinc-800 hover:bg-zinc-700 rounded-xl border border-zinc-700 text-zinc-300 transition-all" title="Refresh">
-              <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-            </button>
-          </div>
-        </div>
-
-        <!-- Table Container -->
-        <div class="overflow-x-auto rounded-xl border border-zinc-800 custom-scrollbar">
-          <table class="w-full text-left text-xs sm:text-sm text-zinc-300">
-            <thead class="bg-zinc-900/90 uppercase text-[11px] font-semibold text-zinc-400 border-b border-zinc-800">
-              <tr>
-                <th class="px-4 py-3.5">Job Title</th>
-                <th class="px-4 py-3.5">Company</th>
-                <th class="px-4 py-3.5">Portal / Source</th>
-                <th class="px-4 py-3.5 text-center">Score</th>
-                <th class="px-4 py-3.5">Sourced Date</th>
-                <th class="px-4 py-3.5 text-right">Direct Application</th>
-              </tr>
-            </thead>
-            <tbody id="sourcedTableBody" class="divide-y divide-zinc-800/60">
-              <tr>
-                <td colspan="6" class="px-4 py-8 text-center text-zinc-500">Loading sourced connector jobs...</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Pagination Bar -->
-        <div class="flex items-center justify-between text-xs text-zinc-400 pt-2">
-          <span id="sourcedPageInfo">Showing page 1</span>
-          <div class="flex gap-2">
-            <button onclick="prevSourcedPage()" id="btnPrevSourcedPage" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:pointer-events-none transition-all text-zinc-200">Previous</button>
-            <button onclick="nextSourcedPage()" id="btnNextSourcedPage" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:pointer-events-none transition-all text-zinc-200">Next</button>
+            <button onclick="prevPage()" id="btnPrevPage" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none transition-all">Previous</button>
+            <button onclick="nextPage()" id="btnNextPage" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none transition-all">Next</button>
           </div>
         </div>
       </div>
@@ -471,12 +384,12 @@
         <div class="flex items-center justify-between mb-2">
           <div>
             <h3 class="font-bold text-white text-base">Verified Recruiter & HR Outreach Log</h3>
-            <p class="text-xs text-zinc-400">Cold emails dispatched directly to hiring managers with tailored ATS resume attached</p>
+            <p class="text-xs text-slate-400">Cold emails dispatched directly to hiring managers with tailored ATS resume attached</p>
           </div>
         </div>
-        <div class="overflow-x-auto rounded-xl border border-zinc-800 custom-scrollbar">
-          <table class="w-full text-left text-xs sm:text-sm text-zinc-300">
-            <thead class="bg-zinc-900/90 uppercase text-[11px] font-semibold text-zinc-400 border-b border-zinc-800">
+        <div class="overflow-x-auto rounded-xl border border-slate-800/80 custom-scrollbar">
+          <table class="w-full text-left text-xs sm:text-sm text-slate-300">
+            <thead class="bg-slate-900/90 uppercase text-[11px] font-semibold text-slate-400 border-b border-slate-800">
               <tr>
                 <th class="px-4 py-3.5">Recruiter / HR Name</th>
                 <th class="px-4 py-3.5">Company</th>
@@ -485,9 +398,9 @@
                 <th class="px-4 py-3.5">Status</th>
               </tr>
             </thead>
-            <tbody id="recruitersTableBody" class="divide-y divide-zinc-800/60">
+            <tbody id="recruitersTableBody" class="divide-y divide-slate-800/50">
               <tr>
-                <td colspan="5" class="px-4 py-8 text-center text-zinc-500">Loading recruiter outreach records...</td>
+                <td colspan="5" class="px-4 py-8 text-center text-slate-500">Loading recruiter outreach records...</td>
               </tr>
             </tbody>
           </table>
@@ -502,12 +415,12 @@
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <h4 class="font-bold text-white text-sm flex items-center gap-2">
-                <i data-lucide="file-spreadsheet" class="w-4 h-4 text-zinc-300"></i>
+                <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-400"></i>
                 Generated Excel Summary Reports
               </h4>
             </div>
             <div id="reportsList" class="space-y-2 max-h-96 overflow-y-auto custom-scrollbar pr-1">
-              <div class="p-4 rounded-xl bg-zinc-900/80 text-center text-xs text-zinc-500">Loading reports...</div>
+              <div class="p-4 rounded-xl bg-slate-900/80 text-center text-xs text-slate-500">Loading reports...</div>
             </div>
           </div>
 
@@ -515,12 +428,12 @@
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <h4 class="font-bold text-white text-sm flex items-center gap-2">
-                <i data-lucide="file-text" class="w-4 h-4 text-zinc-300"></i>
+                <i data-lucide="file-text" class="w-4 h-4 text-purple-400"></i>
                 Recent Tailored ATS Resumes (PDF)
               </h4>
             </div>
             <div id="resumesList" class="space-y-2 max-h-96 overflow-y-auto custom-scrollbar pr-1">
-              <div class="p-4 rounded-xl bg-zinc-900/80 text-center text-xs text-zinc-500">Loading tailored resumes...</div>
+              <div class="p-4 rounded-xl bg-slate-900/80 text-center text-xs text-slate-500">Loading tailored resumes...</div>
             </div>
           </div>
 
@@ -529,29 +442,19 @@
 
       <!-- TAB 4: LIVE LOGS & EXECUTION CONSOLE -->
       <div id="tab-logs" class="tab-content p-6 space-y-4 hidden">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center justify-between">
           <div class="flex items-center space-x-3">
-            <div class="w-3 h-3 rounded-full bg-white pulse-dot" id="consolePulse"></div>
-            <div>
-              <h3 class="font-bold text-white text-base">Execution Console & Daily Logs</h3>
-              <p class="text-xs text-zinc-400">Live agent subprocess stream and date-filtered daily log archives</p>
-            </div>
+            <div class="w-3 h-3 rounded-full bg-emerald-400 pulse-dot" id="consolePulse"></div>
+            <h3 class="font-bold text-white text-base">Live Terminal Execution Stream</h3>
           </div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <div class="flex items-center gap-1.5 bg-zinc-900 border border-zinc-700 rounded-xl px-2.5 py-1.5">
-              <i data-lucide="calendar" class="w-3.5 h-3.5 text-zinc-400"></i>
-              <label class="text-[11px] text-zinc-400">Select Date:</label>
-              <select id="logDateSelect" onchange="onLogDateChanged()" class="bg-transparent text-xs text-white font-medium focus:outline-none cursor-pointer">
-                <option value="">Today - Live</option>
-              </select>
-            </div>
-            <button onclick="clearConsole()" class="px-3 py-1.5 text-xs bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg border border-zinc-700">Clear</button>
-            <button onclick="stopAgentProcess()" class="px-3 py-1.5 text-xs bg-zinc-800 hover:bg-zinc-700 text-white rounded-lg border border-zinc-600">Stop Process</button>
+          <div class="flex gap-2">
+            <button onclick="clearConsole()" class="px-3 py-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700">Clear</button>
+            <button onclick="stopAgentProcess()" class="px-3 py-1.5 text-xs bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 rounded-lg border border-rose-500/40">Stop Process</button>
           </div>
         </div>
 
-        <div id="consoleTerminal" class="h-96 bg-black rounded-xl p-4 font-mono text-xs text-zinc-300 overflow-y-auto custom-scrollbar space-y-1 border border-zinc-800">
-          <div class="text-zinc-500">[SYSTEM] KKNN Live Logging Stream Active. Ready for trigger...</div>
+        <div id="consoleTerminal" class="h-96 bg-black/90 rounded-xl p-4 font-mono text-xs text-slate-300 overflow-y-auto custom-scrollbar space-y-1 border border-slate-800">
+          <div class="text-slate-500">[SYSTEM] KKNN Live Logging Stream Active. Ready for trigger...</div>
         </div>
       </div>
 
@@ -560,19 +463,19 @@
   </main>
 
   <!-- AGENT TRIGGER MODAL -->
-  <div id="triggerModal" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 hidden">
-    <div class="glass-card max-w-lg w-full rounded-2xl p-6 space-y-5 border border-white/20 shadow-2xl relative bg-zinc-950">
-      <button onclick="closeTriggerModal()" class="absolute right-4 top-4 text-zinc-400 hover:text-white">
+  <div id="triggerModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 hidden">
+    <div class="glass-card max-w-lg w-full rounded-2xl p-6 space-y-5 border border-brand-500/30 shadow-2xl relative">
+      <button onclick="closeTriggerModal()" class="absolute right-4 top-4 text-slate-400 hover:text-white">
         <i data-lucide="x" class="w-5 h-5"></i>
       </button>
 
       <div class="flex items-center space-x-3">
-        <div class="w-10 h-10 rounded-xl bg-zinc-800 border border-white/20 flex items-center justify-center shadow-lg">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-brand-600 to-brand-cyan flex items-center justify-center shadow-lg shadow-brand-500/20">
           <i data-lucide="play" class="w-5 h-5 text-white fill-white"></i>
         </div>
         <div>
           <h3 class="font-bold text-white text-lg">Trigger KKNN Autonomous Agent</h3>
-          <p class="text-xs text-zinc-400">Launch autonomous job discovery & auto-apply runner</p>
+          <p class="text-xs text-slate-400">Launch autonomous job discovery & auto-apply runner</p>
         </div>
       </div>
 
@@ -581,60 +484,65 @@
         
         <!-- Pipeline Action Selection -->
         <div>
-          <label class="block font-semibold text-zinc-300 mb-1.5">Execution Action</label>
-          <select id="triggerAction" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl p-2.5 text-zinc-200 focus:border-white focus:outline-none">
-            <option value="browser_agent">Phase 3: Sequential Browser Auto-Apply (LinkedIn, YC, Hirist, Cutshort)</option>
-            <option value="full_pipeline">Full 3-Phase Pipeline (APIs + LinkedIn Recruiter + Browser Agents)</option>
+          <label class="block font-semibold text-slate-300 mb-1.5">Execution Action</label>
+          <select id="triggerAction" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-slate-200 focus:border-brand-500 focus:outline-none">
+            <option value="career_sites">Phase 4: Global Career Sites (Germany, EU, UAE, Australia, Philippines, NZ, Saudi)</option>
+            <option value="browser_agent">Phase 3 & 4: Multi-Board & Career Sites Auto-Apply (LinkedIn, YC, Hirist, Cutshort, Career Sites)</option>
+            <option value="full_pipeline">Full 4-Phase Autonomous Pipeline (APIs + LinkedIn Recruiter + Multi-Board + Career Sites)</option>
           </select>
         </div>
 
-        <!-- Target Count Selection (Configured to 5 Apps) -->
+        <!-- Target Count Selection -->
         <div>
-          <label class="block font-semibold text-zinc-300 mb-1.5">Target Applications per Portal</label>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="selectTarget(5)" class="target-btn active px-4 py-2.5 rounded-xl border border-white bg-white text-black font-bold text-xs sm:text-sm flex items-center gap-2" data-target="5">
-              <i data-lucide="check" class="w-4 h-4"></i> 5 Applications (Standard Batch)
-            </button>
+          <label class="block font-semibold text-slate-300 mb-1.5">Target Applications per Portal</label>
+          <div class="grid grid-cols-4 gap-2">
+            <button type="button" onclick="selectTarget(5)" class="target-btn active p-2 rounded-xl border border-brand-500 bg-brand-500/20 text-white font-bold" data-target="5">5 Apps</button>
+            <button type="button" onclick="selectTarget(10)" class="target-btn p-2 rounded-xl border border-slate-800 bg-slate-900 text-slate-400 font-medium" data-target="10">10 Apps</button>
+            <button type="button" onclick="selectTarget(20)" class="target-btn p-2 rounded-xl border border-slate-800 bg-slate-900 text-slate-400 font-medium" data-target="20">20 Apps</button>
+            <button type="button" onclick="selectTarget(45)" class="target-btn p-2 rounded-xl border border-slate-800 bg-slate-900 text-slate-400 font-medium" data-target="45">45 Apps</button>
           </div>
-          <p class="text-[11px] text-zinc-500 mt-1">Configured strictly for 5 applications per portal batch.</p>
         </div>
 
         <!-- Active Portals Checkboxes -->
         <div>
-          <label class="block font-semibold text-zinc-300 mb-1.5">Active Job Portals</label>
+          <label class="block font-semibold text-slate-300 mb-1.5">Active Job Portals</label>
           <div class="grid grid-cols-2 gap-2 text-xs">
-            <label class="flex items-center space-x-2 bg-zinc-900/90 p-2 rounded-lg border border-zinc-800 cursor-pointer hover:border-zinc-700">
-              <input type="checkbox" id="portal-linkedin" checked class="rounded accent-white text-white">
-              <span class="text-zinc-200">LinkedIn</span>
+            <label class="flex items-center space-x-2 bg-slate-900/80 p-2 rounded-lg border border-slate-800 cursor-pointer">
+              <input type="checkbox" id="portal-career_sites" checked class="rounded text-brand-500">
+              <span class="text-brand-neon font-medium">🌐 Career Sites (100+)</span>
             </label>
-            <label class="flex items-center space-x-2 bg-zinc-900/90 p-2 rounded-lg border border-zinc-800 cursor-pointer hover:border-zinc-700">
-              <input type="checkbox" id="portal-ycombinator" checked class="rounded accent-white text-white">
-              <span class="text-zinc-200">Y Combinator</span>
+            <label class="flex items-center space-x-2 bg-slate-900/80 p-2 rounded-lg border border-slate-800 cursor-pointer">
+              <input type="checkbox" id="portal-linkedin" checked class="rounded text-brand-500">
+              <span>🔵 LinkedIn</span>
             </label>
-            <label class="flex items-center space-x-2 bg-zinc-900/90 p-2 rounded-lg border border-zinc-800 cursor-pointer hover:border-zinc-700">
-              <input type="checkbox" id="portal-hirist" checked class="rounded accent-white text-white">
-              <span class="text-zinc-200">Hirist</span>
+            <label class="flex items-center space-x-2 bg-slate-900/80 p-2 rounded-lg border border-slate-800 cursor-pointer">
+              <input type="checkbox" id="portal-ycombinator" checked class="rounded text-brand-500">
+              <span>🟠 Y Combinator</span>
             </label>
-            <label class="flex items-center space-x-2 bg-zinc-900/90 p-2 rounded-lg border border-zinc-800 cursor-pointer hover:border-zinc-700">
-              <input type="checkbox" id="portal-cutshort" checked class="rounded accent-white text-white">
-              <span class="text-zinc-200">Cutshort</span>
+            <label class="flex items-center space-x-2 bg-slate-900/80 p-2 rounded-lg border border-slate-800 cursor-pointer">
+              <input type="checkbox" id="portal-hirist" checked class="rounded text-brand-500">
+              <span>🟣 Hirist</span>
             </label>
-            <label class="flex items-center space-x-2 bg-zinc-900/90 p-2 rounded-lg border border-zinc-800 cursor-pointer opacity-60">
-              <input type="checkbox" id="portal-indeed" class="rounded accent-white text-white">
-              <span class="text-zinc-400">Indeed (Paused)</span>
+            <label class="flex items-center space-x-2 bg-slate-900/80 p-2 rounded-lg border border-slate-800 cursor-pointer">
+              <input type="checkbox" id="portal-cutshort" checked class="rounded text-brand-500">
+              <span>💜 Cutshort</span>
+            </label>
+            <label class="flex items-center space-x-2 bg-slate-900/80 p-2 rounded-lg border border-slate-800 cursor-pointer opacity-70">
+              <input type="checkbox" id="portal-indeed" class="rounded text-brand-500">
+              <span>🟢 Indeed (Paused)</span>
             </label>
           </div>
         </div>
 
         <!-- Dry Run Mode Toggle -->
-        <div class="flex items-center justify-between p-3 rounded-xl bg-zinc-900 border border-zinc-800">
+        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900 border border-slate-800">
           <div>
             <div class="font-semibold text-white">Dry-Run Preview Mode</div>
-            <div class="text-[11px] text-zinc-400">Fill and verify forms without final submit</div>
+            <div class="text-[11px] text-slate-400">Fill and verify forms without final submit</div>
           </div>
           <label class="relative inline-flex items-center cursor-pointer">
             <input type="checkbox" id="dryRunToggle" class="sr-only peer">
-            <div class="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-zinc-950 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-white"></div>
+            <div class="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-500"></div>
           </label>
         </div>
 
@@ -642,9 +550,9 @@
 
       <!-- Modal Action Buttons -->
       <div class="flex items-center justify-end space-x-3 pt-2">
-        <button onclick="closeTriggerModal()" class="px-4 py-2 text-xs font-semibold text-zinc-400 hover:text-white">Cancel</button>
-        <button onclick="executeAgentTrigger()" class="glow-btn text-black text-xs sm:text-sm font-bold px-5 py-2.5 rounded-xl flex items-center space-x-2 transition-all">
-          <i data-lucide="play" class="w-4 h-4 fill-black text-black"></i>
+        <button onclick="closeTriggerModal()" class="px-4 py-2 text-xs font-semibold text-slate-400 hover:text-white">Cancel</button>
+        <button onclick="executeAgentTrigger()" class="glow-btn bg-gradient-to-r from-brand-600 to-brand-cyan text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-xl flex items-center space-x-2 transition-all">
+          <i data-lucide="play" class="w-4 h-4 fill-white"></i>
           <span>Start Execution</span>
         </button>
       </div>
@@ -653,10 +561,10 @@
   </div>
 
   <!-- FOOTER -->
-  <footer class="mt-auto border-t border-white/10 py-4 px-6 text-center text-xs text-zinc-500">
+  <footer class="mt-auto border-t border-dark-border py-4 px-6 text-center text-xs text-slate-500">
     <div class="flex flex-col sm:flex-row items-center justify-between max-w-7xl mx-auto">
       <div>KKNN Autonomous Multi-Agent Job Assistant &copy; 2026. All rights reserved.</div>
-      <div class="mt-1 sm:mt-0">Candidate: <span class="text-zinc-200 font-medium">Doddi Kamal Kumar</span> (Java Developer / AI Engineer / Full Stack, 0–2 Yrs)</div>
+      <div class="mt-1 sm:mt-0">Candidate: <span class="text-slate-300 font-medium">Meesala Srinivas Rao</span> (MBA Finance, Fresher 0–1 Yrs)</div>
     </div>
   </footer>
 
@@ -665,17 +573,11 @@
     let currentTimeframe = 'all';
     let currentTab = 'tab-applications';
     let currentPage = 1;
-    let currentSourcedPage = 1;
     let selectedTargetCount = 5;
     let trendChartInstance = null;
     let portalChartInstance = null;
     let logPollInterval = null;
     let debounceTimer = null;
-    let debounceSourcedTimer = null;
-    let activeDailyData = [];
-    let currentTrendPortal = 'all';
-    let customStartDate = null;
-    let customEndDate = null;
 
     // Init Lucide Icons
     lucide.createIcons();
@@ -684,57 +586,32 @@
     document.addEventListener('DOMContentLoaded', () => {
       fetchDashboardStats();
       loadApplications();
-      loadSourcedJobs();
       loadRecruiters();
       loadReportsAndResumes();
-      loadAvailableLogDates();
       startStatusPolling();
     });
 
     // ── 1. Fetch Stats & Render Charts ──────────────────────────────
     async function fetchDashboardStats() {
       try {
-        let statsUrl = `/api/kknn/stats?timeframe=${currentTimeframe}`;
-        if (customStartDate && customEndDate) {
-          statsUrl = `/api/kknn/stats?start_date=${customStartDate}&end_date=${customEndDate}`;
-        }
-        const res = await fetch(statsUrl);
+        const res = await fetch(`/api/kknn/stats?timeframe=${currentTimeframe}`);
         const data = await res.json();
         
-        // Update KPIs — Strictly partitioned by 3 phases
-        document.getElementById('kpiTotalApps').innerText = data.kpis.phase3_browser_applied || data.kpis.total_applications;
-        document.getElementById('kpiEmailsSent').innerText = data.kpis.phase2_hr_emails || data.kpis.emails_sent;
-        if (document.getElementById('kpiSourcedCount')) {
-          document.getElementById('kpiSourcedCount').innerText = data.kpis.phase1_sourced_jobs || 0;
-        }
+        // Update KPIs
+        document.getElementById('kpiTotalApps').innerText = data.kpis.total_applications;
+        document.getElementById('kpiDryRunCount').innerText = data.kpis.dry_run_count;
+        document.getElementById('kpiEmailsSent').innerText = data.kpis.emails_sent;
         document.getElementById('kpiReportsCount').innerText = data.kpis.reports_count;
         document.getElementById('kpiAvgScore').innerText = `${data.kpis.avg_match_score}%`;
+        document.getElementById('kpiQualifiedJobs').innerText = data.kpis.qualified_jobs;
         document.getElementById('kpiResumesCount').innerText = data.kpis.resumes_count;
-        
-        // Tab Counters
-        document.getElementById('tabCountApps').innerText = data.kpis.phase3_browser_applied || data.kpis.total_applications;
-        if (document.getElementById('tabCountSourced')) {
-          document.getElementById('tabCountSourced').innerText = data.kpis.phase1_sourced_jobs || 0;
-        }
-        if (document.getElementById('tabCountRecruiters')) {
-          document.getElementById('tabCountRecruiters').innerText = data.kpis.phase2_hr_emails || data.kpis.emails_sent;
-        }
+        document.getElementById('kpiTotalScanned').innerText = data.kpis.total_jobs_scanned;
+        document.getElementById('tabCountApps').innerText = data.kpis.total_applications;
 
-        // Update candidate name & role dynamically from backend
-        if (data.candidate) {
-          if (data.candidate.name && document.getElementById('candidateName')) {
-            document.getElementById('candidateName').innerText = data.candidate.name;
-          }
-          if (data.candidate.target_roles && data.candidate.target_roles.length > 0 && document.getElementById('candidateRole')) {
-            document.getElementById('candidateRole').innerText = data.candidate.target_roles[0] + ' & AI Engineer';
-          }
-        }
+        // Render Trend Chart
+        renderTrendChart(data.daily_trends);
 
-        // Store daily trends and render Trend Chart
-        activeDailyData = data.daily_trends || [];
-        renderTrendChart(activeDailyData);
-
-        // Render Portal Breakdown Chart
+        // Render Portal Chart
         renderPortalChart(data.portal_counts);
 
       } catch (err) {
@@ -747,215 +624,50 @@
       if (trendChartInstance) trendChartInstance.destroy();
 
       const labels = dailyData.map(d => d.date);
-      let values = dailyData.map(d => d.applications);
-      let labelName = 'Applications Done';
-      let strokeColor = '#ffffff';
-
-      if (currentTrendPortal !== 'all') {
-        if (currentTrendPortal === 'linkedin') {
-          values = dailyData.map(d => d.linkedin || 0);
-          labelName = 'LinkedIn Applications';
-          strokeColor = '#0077b5';
-        } else if (currentTrendPortal === 'ycombinator') {
-          values = dailyData.map(d => d.ycombinator || 0);
-          labelName = 'Y Combinator Applications';
-          strokeColor = '#ff6600';
-        } else if (currentTrendPortal === 'cutshort') {
-          values = dailyData.map(d => d.cutshort || 0);
-          labelName = 'Cutshort Applications';
-          strokeColor = '#9ca3af';
-        } else if (currentTrendPortal === 'indeed') {
-          values = dailyData.map(d => d.indeed || 0);
-          labelName = 'Indeed Applications';
-          strokeColor = '#10b981';
-        }
-      }
+      const values = dailyData.map(d => d.applications);
 
       trendChartInstance = new Chart(ctx, {
         type: 'line',
         data: {
           labels: labels,
           datasets: [{
-            label: labelName,
+            label: 'Applications Done',
             data: values,
-            borderColor: strokeColor,
-            backgroundColor: strokeColor === '#ffffff' ? 'rgba(255, 255, 255, 0.08)' : strokeColor + '1a',
+            borderColor: '#818cf8',
+            backgroundColor: 'rgba(99, 102, 241, 0.15)',
             fill: true,
-            tension: 0.35,
-            borderWidth: 2,
-            pointRadius: 5,
-            pointHoverRadius: 7,
-            pointBackgroundColor: strokeColor,
-            pointBorderColor: '#000000',
-            pointBorderWidth: 1.5,
+            tension: 0.4,
+            borderWidth: 2.5,
+            pointRadius: 4,
+            pointBackgroundColor: '#818cf8',
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          onHover: (e, elements) => {
-            e.native.target.style.cursor = elements && elements.length > 0 ? 'pointer' : 'default';
-          },
-          onClick: (e, elements) => {
-            if (elements && elements.length > 0) {
-              const idx = elements[0].index;
-              const point = dailyData[idx];
-              if (point && point.date_iso) {
-                filterByDayClick(point.date_iso);
-              }
-            }
-          },
           plugins: {
             legend: { display: false },
             tooltip: {
-              backgroundColor: '#18181b',
-              titleColor: '#ffffff',
-              bodyColor: '#d4d4d8',
-              borderColor: 'rgba(255, 255, 255, 0.2)',
-              borderWidth: 1,
+              backgroundColor: '#1e293b',
+              titleColor: '#fff',
+              bodyColor: '#818cf8',
               padding: 10,
               displayColors: false,
-              callbacks: {
-                afterBody: () => '\n👉 Click to filter dashboard & view logs for this date'
-              }
             }
           },
           scales: {
             x: {
               grid: { color: 'rgba(255, 255, 255, 0.05)' },
-              ticks: { color: '#71717a', font: { size: 10 } }
+              ticks: { color: '#64748b', font: { size: 10 } }
             },
             y: {
               grid: { color: 'rgba(255, 255, 255, 0.05)' },
-              ticks: { color: '#71717a', font: { size: 10 }, precision: 0 },
+              ticks: { color: '#64748b', font: { size: 10 }, precision: 0 },
               beginAtZero: true
             }
           }
         }
       });
-    }
-
-    // Portal Filter in Line Graph Toolbar
-    function filterTrendPortal(portal) {
-      currentTrendPortal = portal;
-      document.querySelectorAll('.tp-btn').forEach(b => {
-        b.classList.remove('bg-white', 'text-black', 'font-bold');
-        b.classList.add('text-zinc-400');
-      });
-      const activeBtn = document.getElementById(`tp-${portal}`);
-      if (activeBtn) {
-        activeBtn.classList.add('bg-white', 'text-black', 'font-bold');
-        activeBtn.classList.remove('text-zinc-400');
-      }
-
-      if (!trendChartInstance || !activeDailyData) return;
-
-      let values = [];
-      let labelName = 'Applications Done';
-      let strokeColor = '#ffffff';
-
-      if (portal === 'all') {
-        values = activeDailyData.map(d => d.applications || 0);
-        labelName = 'Total Applications Done';
-        strokeColor = '#ffffff';
-      } else if (portal === 'linkedin') {
-        values = activeDailyData.map(d => d.linkedin || 0);
-        labelName = 'LinkedIn Applications';
-        strokeColor = '#0077b5';
-      } else if (portal === 'ycombinator') {
-        values = activeDailyData.map(d => d.ycombinator || 0);
-        labelName = 'Y Combinator Applications';
-        strokeColor = '#ff6600';
-      } else if (portal === 'cutshort') {
-        values = activeDailyData.map(d => d.cutshort || 0);
-        labelName = 'Cutshort Applications';
-        strokeColor = '#9ca3af';
-      } else if (portal === 'indeed') {
-        values = activeDailyData.map(d => d.indeed || 0);
-        labelName = 'Indeed Applications';
-        strokeColor = '#10b981';
-      }
-
-      trendChartInstance.data.datasets[0].data = values;
-      trendChartInstance.data.datasets[0].label = labelName;
-      trendChartInstance.data.datasets[0].borderColor = strokeColor;
-      trendChartInstance.data.datasets[0].pointBackgroundColor = strokeColor;
-      trendChartInstance.data.datasets[0].backgroundColor = strokeColor === '#ffffff' ? 'rgba(255, 255, 255, 0.08)' : strokeColor + '1a';
-      trendChartInstance.update();
-    }
-
-    // Clicking any point on the trajectory line graph filters everything to that day
-    function filterByDayClick(dateIso) {
-      const sInput = document.getElementById('dateStart');
-      const eInput = document.getElementById('dateEnd');
-      if (sInput && eInput) {
-        sInput.value = dateIso;
-        eInput.value = dateIso;
-      }
-      customStartDate = dateIso;
-      customEndDate = dateIso;
-
-      const resetBtn = document.getElementById('btnResetDates');
-      if (resetBtn) resetBtn.classList.remove('hidden');
-
-      // Clear quick timeframe active buttons
-      document.querySelectorAll('.tf-btn').forEach(b => {
-        b.classList.remove('bg-white', 'text-black', 'shadow');
-        b.classList.add('text-zinc-400');
-      });
-
-      currentPage = 1;
-      currentSourcedPage = 1;
-      fetchDashboardStats();
-      loadApplications();
-      loadSourcedJobs();
-
-      // Switch to Logs Tab & Select this day in the log dropdown
-      switchTab('tab-logs');
-      const dateSelect = document.getElementById('logDateSelect');
-      if (dateSelect) {
-        dateSelect.value = dateIso;
-      }
-      loadLogsForSelectedDate(dateIso);
-    }
-
-    function applyDateRangeFilter() {
-      const s = document.getElementById('dateStart').value;
-      const e = document.getElementById('dateEnd').value;
-      if (!s || !e) {
-        alert('Please select both From and To dates.');
-        return;
-      }
-      if (s > e) {
-        alert('From date cannot be after To date.');
-        return;
-      }
-      customStartDate = s;
-      customEndDate = e;
-      const resetBtn = document.getElementById('btnResetDates');
-      if (resetBtn) resetBtn.classList.remove('hidden');
-
-      // Clear quick timeframe selection
-      document.querySelectorAll('.tf-btn').forEach(b => {
-        b.classList.remove('bg-white', 'text-black', 'shadow');
-        b.classList.add('text-zinc-400');
-      });
-
-      currentPage = 1;
-      fetchDashboardStats();
-      loadApplications();
-    }
-
-    function resetDateRangeFilter() {
-      customStartDate = null;
-      customEndDate = null;
-      const sInput = document.getElementById('dateStart');
-      const eInput = document.getElementById('dateEnd');
-      if (sInput) sInput.value = '';
-      if (eInput) eInput.value = '';
-      const resetBtn = document.getElementById('btnResetDates');
-      if (resetBtn) resetBtn.classList.add('hidden');
-      setTimeframe('all');
     }
 
     function renderPortalChart(portalCounts) {
@@ -971,10 +683,7 @@
         portalCounts.indeed || 0,
         portalCounts.api_aggregators || 0,
       ];
-      // User specified colors:
-      // LinkedIn = Blue (#0077b5), Y Combinator = Orange (#ff6600), Hirist = Red (#dc2626),
-      // Cutshort = Dark Ash (#4b5563), Indeed = Green (#10b981), APIs = Purple (#8b5cf6)
-      const colors = ['#0077b5', '#ff6600', '#dc2626', '#4b5563', '#10b981', '#8b5cf6'];
+      const colors = ['#0284c7', '#f97316', '#a855f7', '#ec4899', '#10b981', '#64748b'];
 
       portalChartInstance = new Chart(ctx, {
         type: 'doughnut',
@@ -983,60 +692,38 @@
           datasets: [{
             data: portalData,
             backgroundColor: colors,
-            borderColor: '#09090b',
-            borderWidth: 2,
-            hoverOffset: 6
+            borderWidth: 0,
+            hoverOffset: 4
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { 
-            legend: { display: false },
-            tooltip: {
-              backgroundColor: '#18181b',
-              titleColor: '#ffffff',
-              bodyColor: '#d4d4d8',
-              borderColor: 'rgba(255, 255, 255, 0.2)',
-              borderWidth: 1,
-              padding: 10
-            }
-          },
+          plugins: { legend: { display: false } },
           cutout: '72%'
         }
       });
 
-      // Update Legends below chart with portal colors
+      // Update Legends below chart
       const legendDiv = document.getElementById('portalLegends');
       legendDiv.innerHTML = portalLabels.map((lbl, i) => `
         <div class="flex items-center space-x-1.5">
-          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${colors[i]}"></span>
-          <span class="text-zinc-400 truncate text-[11px]">${lbl}:</span>
-          <span class="font-bold text-white text-xs">${portalData[i]}</span>
+          <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${colors[i]}"></span>
+          <span class="text-slate-400 truncate">${lbl}:</span>
+          <span class="font-bold text-white">${portalData[i]}</span>
         </div>
       `).join('');
     }
 
     function setTimeframe(tf) {
-      customStartDate = null;
-      customEndDate = null;
-      const sInput = document.getElementById('dateStart');
-      const eInput = document.getElementById('dateEnd');
-      if (sInput) sInput.value = '';
-      if (eInput) eInput.value = '';
-      const resetBtn = document.getElementById('btnResetDates');
-      if (resetBtn) resetBtn.classList.add('hidden');
-
       currentTimeframe = tf;
       document.querySelectorAll('.tf-btn').forEach(b => {
-        b.classList.remove('bg-white', 'text-black', 'shadow');
-        b.classList.add('text-zinc-400');
+        b.classList.remove('bg-brand-600', 'text-white', 'shadow');
+        b.classList.add('text-slate-400');
       });
-      document.getElementById(`tf-${tf}`).classList.add('bg-white', 'text-black', 'shadow');
-      document.getElementById(`tf-${tf}`).classList.remove('text-zinc-400');
-      currentPage = 1;
+      document.getElementById(`tf-${tf}`).classList.add('bg-brand-600', 'text-white', 'shadow');
+      document.getElementById(`tf-${tf}`).classList.remove('text-slate-400');
       fetchDashboardStats();
-      loadApplications();
     }
 
     // ── 2. Applications Table Loader ────────────────────────────────
@@ -1054,42 +741,38 @@
       const search = document.getElementById('tableSearch').value;
 
       try {
-        let appUrl = `/api/kknn/applications?portal=${portal}&status=${status}&search=${encodeURIComponent(search)}&page=${currentPage}&limit=25`;
-        if (customStartDate && customEndDate) {
-          appUrl += `&start_date=${customStartDate}&end_date=${customEndDate}`;
-        }
-        const res = await fetch(appUrl);
+        const res = await fetch(`/api/kknn/applications?portal=${portal}&status=${status}&search=${encodeURIComponent(search)}&page=${currentPage}&limit=25`);
         const data = await res.json();
         
         const tbody = document.getElementById('applicationsTableBody');
         if (!data.items || data.items.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-zinc-500">No applications matched the selected filters.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">No applications matched the selected filters.</td></tr>`;
           return;
         }
 
         tbody.innerHTML = data.items.map(app => {
-          let scoreBadge = `<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-zinc-900 text-zinc-500 border border-zinc-800">N/A</span>`;
+          let scoreBadge = `<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-800 text-slate-400">N/A</span>`;
           if (app.match_score) {
             const sc = app.match_score;
-            const scColor = sc >= 85 ? 'text-white bg-zinc-800 border-white/40' : sc >= 65 ? 'text-zinc-300 bg-zinc-900 border-zinc-700' : 'text-zinc-500 bg-zinc-950 border-zinc-800';
+            const scColor = sc >= 85 ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30' : sc >= 65 ? 'text-cyan-400 bg-cyan-500/10 border-cyan-500/30' : 'text-slate-400 bg-slate-800';
             scoreBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${scColor}">${sc}%</span>`;
           }
 
-          let statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-zinc-900 text-zinc-300 border border-zinc-800">${app.status}</span>`;
-          if (app.status === 'APPLIED') statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-white text-black border border-white">APPLIED</span>`;
-          if (app.status === 'DRY_RUN') statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-zinc-800 text-zinc-200 border border-zinc-700">DRY RUN</span>`;
-          if (app.status === 'SKIPPED_EXP') statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-zinc-900 text-zinc-400 border border-zinc-800">EXP FILTERED</span>`;
+          let statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300">${app.status}</span>`;
+          if (app.status === 'APPLIED') statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">APPLIED</span>`;
+          if (app.status === 'DRY_RUN') statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-purple-500/20 text-purple-400 border border-purple-500/30">DRY RUN</span>`;
+          if (app.status === 'SKIPPED_EXP') statusBadge = `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-400 border border-amber-500/30">EXP FILTERED</span>`;
 
           return `
-            <tr class="hover:bg-zinc-900/60 transition-colors">
+            <tr class="hover:bg-slate-800/40 transition-colors">
               <td class="px-4 py-3 font-medium text-white truncate max-w-xs">${app.title}</td>
-              <td class="px-4 py-3 text-zinc-300 truncate max-w-xs">${app.company}</td>
-              <td class="px-4 py-3 text-zinc-400">${app.portal}</td>
+              <td class="px-4 py-3 text-slate-300 truncate max-w-xs">${app.company}</td>
+              <td class="px-4 py-3 text-slate-400">${app.portal}</td>
               <td class="px-4 py-3 text-center">${scoreBadge}</td>
               <td class="px-4 py-3">${statusBadge}</td>
-              <td class="px-4 py-3 text-zinc-400 text-xs">${app.created_at || 'Recent'}</td>
+              <td class="px-4 py-3 text-slate-400 text-xs">${app.created_at || 'Recent'}</td>
               <td class="px-4 py-3 text-right space-x-2">
-                ${app.job_url ? `<a href="${app.job_url}" target="_blank" class="p-1.5 hover:bg-zinc-800 rounded-lg text-white inline-block border border-zinc-800" title="Open Job Listing"><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>` : ''}
+                ${app.job_url ? `<a href="${app.job_url}" target="_blank" class="p-1.5 hover:bg-slate-700 rounded-lg text-brand-neon inline-block" title="Open Job Listing"><i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>` : ''}
               </td>
             </tr>
           `;
@@ -1124,17 +807,17 @@
         const data = await res.json();
         const tbody = document.getElementById('recruitersTableBody');
         if (!data || data.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-8 text-center text-zinc-500">No recruiter outreach records found.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">No recruiter outreach records found.</td></tr>`;
           return;
         }
 
         tbody.innerHTML = data.map(r => `
-          <tr class="hover:bg-zinc-900/60 transition-colors">
+          <tr class="hover:bg-slate-800/40 transition-colors">
             <td class="px-4 py-3 font-semibold text-white">${r.name}</td>
-            <td class="px-4 py-3 text-zinc-300">${r.company}</td>
-            <td class="px-4 py-3 text-zinc-200 font-mono text-xs">${r.email}</td>
-            <td class="px-4 py-3 text-zinc-400">${r.title}</td>
-            <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-800 text-zinc-200 border border-zinc-700">SENT</span></td>
+            <td class="px-4 py-3 text-slate-300">${r.company}</td>
+            <td class="px-4 py-3 text-cyan-400 font-mono text-xs">${r.email}</td>
+            <td class="px-4 py-3 text-slate-400">${r.title}</td>
+            <td class="px-4 py-3"><span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">SENT</span></td>
           </tr>
         `).join('');
       } catch (err) {
@@ -1151,21 +834,21 @@
         const repDiv = document.getElementById('reportsList');
         if (repData && repData.length > 0) {
           repDiv.innerHTML = repData.map(r => `
-            <div class="flex items-center justify-between p-3 rounded-xl bg-zinc-900/90 border border-zinc-800 hover:border-zinc-700 transition-all">
+            <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 transition-all">
               <div class="flex items-center space-x-3 truncate">
-                <i data-lucide="file-spreadsheet" class="w-5 h-5 text-zinc-300 shrink-0"></i>
+                <i data-lucide="file-spreadsheet" class="w-5 h-5 text-emerald-400 shrink-0"></i>
                 <div class="truncate">
                   <div class="font-medium text-white text-xs truncate">${r.filename}</div>
-                  <div class="text-[10px] text-zinc-500">${r.created_at} &bull; ${r.size_kb} KB</div>
+                  <div class="text-[10px] text-slate-500">${r.created_at} &bull; ${r.size_kb} KB</div>
                 </div>
               </div>
-              <a href="${r.download_url}" target="_blank" download class="px-2.5 py-1 bg-white hover:bg-zinc-200 text-black rounded-lg text-xs font-semibold flex items-center gap-1">
+              <a href="${r.download_url}" target="_blank" download class="px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 rounded-lg text-xs font-semibold flex items-center gap-1">
                 <i data-lucide="download" class="w-3.5 h-3.5"></i> Download
               </a>
             </div>
           `).join('');
         } else {
-          repDiv.innerHTML = `<div class="p-4 rounded-xl bg-zinc-900 text-center text-xs text-zinc-500">No Excel reports generated yet.</div>`;
+          repDiv.innerHTML = `<div class="p-4 rounded-xl bg-slate-900 text-center text-xs text-slate-500">No Excel reports generated yet.</div>`;
         }
 
         // Load Resumes
@@ -1174,21 +857,21 @@
         const resDiv = document.getElementById('resumesList');
         if (resData && resData.length > 0) {
           resDiv.innerHTML = resData.slice(0, 20).map(r => `
-            <div class="flex items-center justify-between p-3 rounded-xl bg-zinc-900/90 border border-zinc-800 hover:border-zinc-700 transition-all">
+            <div class="flex items-center justify-between p-3 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 transition-all">
               <div class="flex items-center space-x-3 truncate">
-                <i data-lucide="file-text" class="w-5 h-5 text-zinc-300 shrink-0"></i>
+                <i data-lucide="file-text" class="w-5 h-5 text-purple-400 shrink-0"></i>
                 <div class="truncate">
                   <div class="font-medium text-white text-xs truncate">${r.filename}</div>
-                  <div class="text-[10px] text-zinc-500">${r.created_at} &bull; ${r.size_kb} KB</div>
+                  <div class="text-[10px] text-slate-500">${r.created_at} &bull; ${r.size_kb} KB</div>
                 </div>
               </div>
-              <a href="${r.download_url}" target="_blank" class="px-2.5 py-1 bg-white hover:bg-zinc-200 text-black rounded-lg text-xs font-semibold flex items-center gap-1">
+              <a href="${r.download_url}" target="_blank" class="px-2.5 py-1 bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 rounded-lg text-xs font-semibold flex items-center gap-1">
                 <i data-lucide="eye" class="w-3.5 h-3.5"></i> View PDF
               </a>
             </div>
           `).join('');
         } else {
-          resDiv.innerHTML = `<div class="p-4 rounded-xl bg-zinc-900 text-center text-xs text-zinc-500">No tailored resumes generated yet.</div>`;
+          resDiv.innerHTML = `<div class="p-4 rounded-xl bg-slate-900 text-center text-xs text-slate-500">No tailored resumes generated yet.</div>`;
         }
 
         lucide.createIcons();
@@ -1197,156 +880,21 @@
       }
     }
 
-    // ── 5. Phase 1: Sourced Connector Jobs Loader ────────────────────
-    function debounceSourcedSearch() {
-      clearTimeout(debounceSourcedTimer);
-      debounceSourcedTimer = setTimeout(() => {
-        currentSourcedPage = 1;
-        loadSourcedJobs();
-      }, 300);
-    }
-
-    async function loadSourcedJobs() {
-      const searchInput = document.getElementById('sourcedSearch');
-      const search = searchInput ? searchInput.value : '';
-
-      try {
-        let url = `/api/kknn/applications?phase=1&page=${currentSourcedPage}&limit=25&search=${encodeURIComponent(search)}`;
-        if (customStartDate && customEndDate) {
-          url += `&start_date=${customStartDate}&end_date=${customEndDate}`;
-        }
-        const res = await fetch(url);
-        const data = await res.json();
-
-        const tbody = document.getElementById('sourcedTableBody');
-        if (!data.items || data.items.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-zinc-500">No sourced connector jobs found.</td></tr>`;
-          return;
-        }
-
-        tbody.innerHTML = data.items.map(job => {
-          let scoreBadge = `<span class="px-2 py-0.5 rounded text-[11px] font-bold bg-zinc-900 text-zinc-500 border border-zinc-800">N/A</span>`;
-          if (job.match_score) {
-            const sc = job.match_score;
-            const scColor = sc >= 85 ? 'text-white bg-zinc-800 border-white/40' : sc >= 65 ? 'text-zinc-300 bg-zinc-900 border-zinc-700' : 'text-zinc-500 bg-zinc-950 border-zinc-800';
-            scoreBadge = `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${scColor}">${sc}%</span>`;
-          }
-
-          return `
-            <tr class="hover:bg-zinc-900/60 transition-colors">
-              <td class="px-4 py-3 font-medium text-white truncate max-w-xs">${job.title}</td>
-              <td class="px-4 py-3 text-zinc-300 truncate max-w-xs">${job.company}</td>
-              <td class="px-4 py-3 text-zinc-400">${job.portal}</td>
-              <td class="px-4 py-3 text-center">${scoreBadge}</td>
-              <td class="px-4 py-3 text-zinc-400 text-xs">${job.created_at || 'Recent'}</td>
-              <td class="px-4 py-3 text-right">
-                ${job.job_url ? `
-                  <a href="${job.job_url}" target="_blank" class="px-3 py-1.5 bg-zinc-800 hover:bg-white hover:text-black rounded-lg text-zinc-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-all border border-zinc-700">
-                    <span>Apply Manually</span>
-                    <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-                  </a>` : '<span class="text-zinc-500 text-xs">No Link</span>'}
-              </td>
-            </tr>
-          `;
-        }).join('');
-
-        const pageInfo = document.getElementById('sourcedPageInfo');
-        if (pageInfo) {
-          pageInfo.innerText = `Showing page ${data.page} of ${data.total_pages || 1} (${data.total} total sourced)`;
-        }
-        const prevBtn = document.getElementById('btnPrevSourcedPage');
-        const nextBtn = document.getElementById('btnNextSourcedPage');
-        if (prevBtn) prevBtn.disabled = data.page <= 1;
-        if (nextBtn) nextBtn.disabled = data.page >= data.total_pages;
-
-        lucide.createIcons();
-      } catch (err) {
-        console.error('Sourced jobs error:', err);
-      }
-    }
-
-    function prevSourcedPage() {
-      if (currentSourcedPage > 1) {
-        currentSourcedPage--;
-        loadSourcedJobs();
-      }
-    }
-
-    function nextSourcedPage() {
-      currentSourcedPage++;
-      loadSourcedJobs();
-    }
-
-    // ── 6. Daily Logs & Historical Log Selection ────────────────────
-    async function loadAvailableLogDates() {
-      try {
-        const res = await fetch('/api/kknn/logs/dates');
-        const dates = await res.json();
-        const select = document.getElementById('logDateSelect');
-        if (select && dates && dates.length > 0) {
-          const currentVal = select.value;
-          select.innerHTML = dates.map((d, i) => `
-            <option value="${d.date}">${d.label}</option>
-          `).join('');
-          if (currentVal) select.value = currentVal;
-        }
-      } catch (err) {
-        console.debug('Log dates error:', err);
-      }
-    }
-
-    function onLogDateChanged() {
-      const select = document.getElementById('logDateSelect');
-      const selectedDate = select ? select.value : '';
-      loadLogsForSelectedDate(selectedDate);
-    }
-
-    async function loadLogsForSelectedDate(dateStr) {
-      try {
-        const url = dateStr ? `/api/kknn/logs?date=${dateStr}&limit=300` : '/api/kknn/logs?limit=300';
-        const res = await fetch(url);
-        const data = await res.json();
-        const terminal = document.getElementById('consoleTerminal');
-        if (!data.log_tail || data.log_tail.length === 0) {
-          terminal.innerHTML = `<div class="text-zinc-500">[SYSTEM] No log entries recorded for ${data.date || 'selected date'}.</div>`;
-          return;
-        }
-
-        terminal.innerHTML = data.log_tail.map(line => {
-          let color = 'text-zinc-300';
-          if (line.includes('ERROR') || line.includes('❌')) color = 'text-white font-bold underline';
-          else if (line.includes('WARNING') || line.includes('⚠️')) color = 'text-zinc-400';
-          else if (line.includes('APPLIED') || line.includes('🎉') || line.includes('✅')) color = 'text-white font-bold';
-          else if (line.includes('INFO')) color = 'text-zinc-300';
-          return `<div class="${color}">${line}</div>`;
-        }).join('');
-        terminal.scrollTop = terminal.scrollHeight;
-      } catch (err) {
-        console.error('Logs fetch error:', err);
-      }
-    }
-
-    // ── 7. Tab Switching ────────────────────────────────────────────
+    // ── 5. Tab Switching ────────────────────────────────────────────
     function switchTab(tabId) {
       currentTab = tabId;
       document.querySelectorAll('.tab-btn').forEach(b => {
-        b.classList.remove('border-white', 'text-white');
-        b.classList.add('border-transparent', 'text-zinc-400');
+        b.classList.remove('border-brand-500', 'text-brand-neon');
+        b.classList.add('border-transparent', 'text-slate-400');
       });
       document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
 
-      const activeTabBtn = document.getElementById(`btn-${tabId}`);
-      if (activeTabBtn) {
-        activeTabBtn.classList.add('border-white', 'text-white');
-        activeTabBtn.classList.remove('border-transparent', 'text-zinc-400');
-      }
-      const targetContent = document.getElementById(tabId);
-      if (targetContent) {
-        targetContent.classList.remove('hidden');
-      }
+      document.getElementById(`btn-${tabId}`).classList.add('border-brand-500', 'text-brand-neon');
+      document.getElementById(`btn-${tabId}`).classList.remove('border-transparent', 'text-slate-400');
+      document.getElementById(tabId).classList.remove('hidden');
     }
 
-    // ── 8. Agent Trigger & Process Management ───────────────────────
+    // ── 6. Agent Trigger & Process Management ───────────────────────
     function openTriggerModal() {
       document.getElementById('triggerModal').classList.remove('hidden');
     }
@@ -1358,13 +906,13 @@
     function selectTarget(count) {
       selectedTargetCount = count;
       document.querySelectorAll('.target-btn').forEach(b => {
-        b.classList.remove('border-white', 'bg-white', 'text-black', 'font-bold');
-        b.classList.add('border-zinc-800', 'bg-zinc-900', 'text-zinc-400', 'font-medium');
+        b.classList.remove('border-brand-500', 'bg-brand-500/20', 'text-white', 'font-bold');
+        b.classList.add('border-slate-800', 'bg-slate-900', 'text-slate-400', 'font-medium');
       });
       const activeBtn = document.querySelector(`[data-target="${count}"]`);
       if (activeBtn) {
-        activeBtn.classList.add('border-white', 'bg-white', 'text-black', 'font-bold');
-        activeBtn.classList.remove('border-zinc-800', 'bg-zinc-900', 'text-zinc-400', 'font-medium');
+        activeBtn.classList.add('border-brand-500', 'bg-brand-500/20', 'text-white', 'font-bold');
+        activeBtn.classList.remove('border-slate-800', 'bg-slate-900', 'text-slate-400', 'font-medium');
       }
     }
 
@@ -1373,11 +921,12 @@
       const dryRun = document.getElementById('dryRunToggle').checked;
       
       const portals = [];
-      if (document.getElementById('portal-linkedin').checked) portals.push('linkedin');
-      if (document.getElementById('portal-ycombinator').checked) portals.push('ycombinator');
-      if (document.getElementById('portal-hirist').checked) portals.push('hirist');
-      if (document.getElementById('portal-cutshort').checked) portals.push('cutshort');
-      if (document.getElementById('portal-indeed').checked) portals.push('indeed');
+      if (document.getElementById('portal-career_sites')?.checked) portals.push('career_sites');
+      if (document.getElementById('portal-linkedin')?.checked) portals.push('linkedin');
+      if (document.getElementById('portal-ycombinator')?.checked) portals.push('ycombinator');
+      if (document.getElementById('portal-hirist')?.checked) portals.push('hirist');
+      if (document.getElementById('portal-cutshort')?.checked) portals.push('cutshort');
+      if (document.getElementById('portal-indeed')?.checked) portals.push('indeed');
 
       closeTriggerModal();
       switchTab('tab-logs');
@@ -1413,7 +962,7 @@
     }
 
     function clearConsole() {
-      document.getElementById('consoleTerminal').innerHTML = '<div class="text-zinc-500">[CONSOLE CLEARED]</div>';
+      document.getElementById('consoleTerminal').innerHTML = '<div class="text-slate-500">[CONSOLE CLEARED]</div>';
     }
 
     function startStatusPolling() {
@@ -1428,28 +977,24 @@
           const pulse = document.getElementById('consolePulse');
 
           if (status.is_running) {
-            badge.className = 'hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-full bg-zinc-800 border border-white/40 text-white text-xs font-semibold';
+            badge.className = 'hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-full bg-brand-500/20 border border-brand-500/40 text-brand-neon text-xs font-semibold';
             badgeText.innerText = `AGENT RUNNING (${status.task_type.toUpperCase()})`;
-            pulse.className = 'w-3 h-3 rounded-full bg-white pulse-dot';
+            pulse.className = 'w-3 h-3 rounded-full bg-brand-neon pulse-dot';
           } else {
-            badge.className = 'hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-300 text-xs font-medium';
+            badge.className = 'hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-medium';
             badgeText.innerText = 'SYSTEM ONLINE';
-            pulse.className = 'w-3 h-3 rounded-full bg-zinc-400';
+            pulse.className = 'w-3 h-3 rounded-full bg-emerald-400';
           }
 
-          // Update terminal log tail only if viewing live/today
-          const dateSelect = document.getElementById('logDateSelect');
-          const todayIso = new Date().toISOString().split('T')[0];
-          const isLiveViewing = !dateSelect || !dateSelect.value || dateSelect.value === todayIso;
-
-          if (isLiveViewing && status.log_tail && status.log_tail.length > 0) {
+          // Update terminal log tail
+          if (status.log_tail && status.log_tail.length > 0) {
             const terminal = document.getElementById('consoleTerminal');
             terminal.innerHTML = status.log_tail.map(line => {
-              let color = 'text-zinc-300';
-              if (line.includes('ERROR') || line.includes('❌')) color = 'text-white font-bold underline';
-              else if (line.includes('WARNING') || line.includes('⚠️')) color = 'text-zinc-400';
-              else if (line.includes('APPLIED') || line.includes('🎉') || line.includes('✅')) color = 'text-white font-bold';
-              else if (line.includes('INFO')) color = 'text-zinc-300';
+              let color = 'text-slate-300';
+              if (line.includes('ERROR') || line.includes('❌')) color = 'text-rose-400 font-semibold';
+              else if (line.includes('WARNING') || line.includes('⚠️')) color = 'text-amber-400';
+              else if (line.includes('APPLIED') || line.includes('🎉') || line.includes('✅')) color = 'text-emerald-400 font-semibold';
+              else if (line.includes('INFO')) color = 'text-slate-300';
               return `<div class="${color}">${line}</div>`;
             }).join('');
             terminal.scrollTop = terminal.scrollHeight;

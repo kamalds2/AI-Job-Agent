@@ -48,6 +48,27 @@ class ScreeningQAService:
         current_ctc = getattr(cand, "current_ctc", "0 LPA") if cand else "0 LPA"
         expected_ctc = getattr(cand, "expected_ctc", "8-12 LPA") if cand else "8-12 LPA"
 
+        # 0. CONTACT / CANDIDATE IDENTITY
+        if "first name" in q:
+            return getattr(cand, "first_name", "Kamal") if cand else "Kamal"
+        if "last name" in q:
+            return getattr(cand, "last_name", "Doddi") if cand else "Doddi"
+        if "full name" in q or ("name" in q and "company" not in q and "recruiter" not in q and "user" not in q):
+            return getattr(cand, "name", "Doddi Kamal Kumar") if cand else "Doddi Kamal Kumar"
+        if "email" in q:
+            return getattr(cand, "email", "kamalkumar.doddi@gmail.com") if cand else "kamalkumar.doddi@gmail.com"
+        if any(w in q for w in ["phone", "mobile", "cell", "contact number"]):
+            ph = getattr(cand, "phone", "+91-9398872099") if cand else "+91-9398872099"
+            if input_type in ("number", "numeric", "tel"):
+                return ph.replace("+91-", "").replace("+91", "").replace("-", "").strip()
+            return ph
+        if any(w in q for w in ["linkedin", "linked in"]):
+            return getattr(cand, "linkedin", "") if cand else ""
+        if any(w in q for w in ["github", "git hub"]):
+            return getattr(cand, "github", "") if cand else ""
+        if any(w in q for w in ["city", "current city", "current location"]):
+            return getattr(cand, "location", "Hyderabad, India") if cand else "Hyderabad, India"
+
         # 1. NOTICE PERIOD / JOINING TIME
         if any(w in q for w in ["notice", "how soon", "joining period", "start date", "availability"]):
             if options:
@@ -287,3 +308,4 @@ class ScreeningQAService:
         if input_type in ("number", "numeric"):
             return "1"
         return "Yes"
+

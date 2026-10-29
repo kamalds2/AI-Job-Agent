@@ -19,7 +19,9 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from app.agents.browser_agent.browser_client import SharedBrowserClient, handle_windows_file_dialog
-from app.agents.browser_agent.experience_analyzer import FinanceExperienceAnalyzer
+from app.agents.browser_agent.experience_analyzer import ExperienceAnalyzer, FinanceExperienceAnalyzer
+from app.config import settings
+from app.config.candidates import get_active_candidate
 from app.config.settings import (
     CANDIDATE_EMAIL,
     CANDIDATE_NAME,
@@ -31,28 +33,21 @@ from app.utils.gemini_client import get_gemini_client
 
 logger = logging.getLogger(__name__)
 
-CUTSHORT_FINANCE_PITCH_PROMPT = """Act as an expert early-career Software & Backend engineer.
-Write a highly targeted, punchy, and confident application message to the recruiter on Cutshort.
 
-Candidate Profile:
-- Name: Doddi Kamal Kumar
-- Education: B.Tech in CSE (2024, CGPA 8.0)
-- Core Competencies: Java, Spring Boot, Microservices, Python, FastAPI, AI Agents, AWS, Docker, REST APIs
-- Availability: Immediate joiner (0 days notice)
-- Location: Open to remote and relocation worldwide
-
-RULES FOR THE MESSAGE:
-1. Keep it short and punchy (under 110 words).
-2. Start with a warm greeting (e.g. "Hi [Recruiter Name]," or "Hi Team,").
-3. Connect 2 specific requirements from the Job Description to the candidate's financial analytical skills.
-4. Highlight quantitative rigor, attention to detail, and immediate availability (0 days notice).
-5. Write strictly in first-person ("I", "my"). NEVER use third-person pronouns.
-6. Use the EXACT Company Name provided.
-7. Output ONLY the raw message text without quotes or markdown fences.
-"""
-
-
-CUTSHORT_SEARCH_URL = "https://cutshort.io/profile/all-jobs?tags=financial_accounting-financial_research-general_finance&minexp=0&maxexp=1&hiringActivityOnJob=1-days"
+def get_cutshort_search_url(broaden: bool = False) -> str:
+    """Generate search URL matching active candidate (Tech vs Finance)."""
+    cand = get_active_candidate()
+    is_finance = cand and ("finance" in cand.experience_years.lower() or any("analyst" in r.lower() or "finance" in r.lower() for r in cand.target_roles[:3]))
+    if is_finance:
+        tags = "financial_accounting-financial_research-general_finance"
+        minexp, maxexp = 0, 1
+    else:
+        tags = "software_engineer-backend_engineer-full_stack-java-python-artificial_intelligence"
+        minexp, maxexp = 0, 2
+    
+    if broaden:
+        return f"https://cutshort.io/profile/all-jobs?tags={tags}&minexp={minexp}&maxexp={maxexp}"
+    return f"https://cutshort.io/profile/all-jobs?tags={tags}&minexp={minexp}&maxexp={maxexp}&hiringActivityOnJob=3-days"
 
 
 class CutshortBrowserAgent:

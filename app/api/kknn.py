@@ -145,6 +145,7 @@ def get_kknn_dashboard_stats(
         "ycombinator": 0,
         "hirist": 0,
         "cutshort": 0,
+        "career_sites": 0,
         "indeed": 0,
         "api_aggregators": 0,
     }
@@ -160,6 +161,8 @@ def get_kknn_dashboard_stats(
             portal_counts["hirist"] += 1
         elif "cutshort" in method:
             portal_counts["cutshort"] += 1
+        elif "career" in method:
+            portal_counts["career_sites"] += 1
         elif "indeed" in method:
             portal_counts["indeed"] += 1
         else:
@@ -382,6 +385,11 @@ async def trigger_kknn_agent(
         if req.portals:
             cmd.append("--portals")
             cmd.extend(req.portals)
+    elif req.action == "career_sites":
+        script_path = BASE_DIR / "scripts" / "run_career_sites_agent.py"
+        cmd = [str(python_executable), str(script_path), "--target", str(req.target_count)]
+        if req.dry_run:
+            cmd.append("--dry-run")
     elif req.action == "full_pipeline":
         script_path = BASE_DIR / "scripts" / "run_agent.py"
         cmd = [str(python_executable), str(script_path), "--target", str(req.target_count)]
@@ -459,3 +467,26 @@ def stop_kknn_trigger():
     """Stops the running agent subprocess."""
     stopped = AgentProcessManager.stop()
     return {"status": "stopped" if stopped else "no_active_process"}
+
+
+@router.get("/career-sites")
+def list_global_career_sites():
+    """
+    Returns list of curated startups & MNC career sites from Excel
+    across Germany, Europe, UAE, Australia, Philippines, NZ, and Saudi Arabia.
+    """
+    from app.services.career_sites_loader import DEFAULT_EXCEL_PATH, load_career_sites
+    sites = load_career_sites(DEFAULT_EXCEL_PATH)
+    
+    country_counts: Dict[str, int] = {}
+    for s in sites:
+        c = s.get("country", "Global")
+        country_counts[c] = country_counts.get(c, 0) + 1
+
+    return {
+        "total_sites": len(sites),
+        "excel_path": str(DEFAULT_EXCEL_PATH),
+        "country_distribution": country_counts,
+        "sites": sites[:150],
+    }
+
