@@ -34,6 +34,7 @@ from urllib.parse import quote_plus
 
 from app.agents.browser_agent.browser_client import SharedBrowserClient
 from app.agents.browser_agent.form_self_healer import FormSelfHealer
+from app.config import settings
 from app.config.settings import (
     CANDIDATE_EMAIL,
     CANDIDATE_LOCATION,
@@ -1007,13 +1008,15 @@ class LinkedInBrowserAgent:
         applied_count = 0
         all_results = []
 
+        target_roles = getattr(settings, "CANDIDATE_TARGET_ROLES", None) or FINANCE_TARGET_ROLES
+        cand_exp = getattr(settings, "CANDIDATE_EXPERIENCE_YEARS", "0-2 yrs")
         logger.info("\n" + "=" * 65)
-        logger.info(f"🔵 [LINKEDIN BROWSER AGENT] Starting run (Target: {target_applied} applications, Fresher / 0-1 yrs)")
+        logger.info(f"🔵 [LINKEDIN BROWSER AGENT] Starting run (Target: {target_applied} applications, {cand_exp})")
         logger.info("   🎯 Experience Filters: Internship (1), Entry level (2), Associate (3)")
         logger.info("   🎯 Apply Filter: Easy Apply (f_AL=true)")
         logger.info("=" * 65)
 
-        for role_idx, current_role in enumerate(FINANCE_TARGET_ROLES, 1):
+        for role_idx, current_role in enumerate(target_roles, 1):
             if applied_count >= target_applied:
                 break
 
@@ -1021,7 +1024,7 @@ class LinkedInBrowserAgent:
                 logger.warning("⛔ [LinkedIn Daily Limit Active] Halting role sweeps.")
                 break
 
-            logger.info(f"\n{'#'*65}\n🎯 [ROLE {role_idx}/{len(FINANCE_TARGET_ROLES)}] Searching LinkedIn: '{current_role}' ({location}) [Target: {target_applied}]\n{'#'*65}")
+            logger.info(f"\n{'#'*65}\n🎯 [ROLE {role_idx}/{len(target_roles)}] Searching LinkedIn: '{current_role}' ({location}) [Target: {target_applied}]\n{'#'*65}")
 
             role_applied = 0
             page_num = 0

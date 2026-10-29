@@ -15,11 +15,6 @@ from typing import Any, Dict, List, Optional
 
 from playwright.async_api import Locator, Page
 
-from app.config.browser_settings import (
-    DEFAULT_CURRENT_LOCATION,
-    DEFAULT_NOTICE_PERIOD,
-    DEFAULT_YEARS_OF_EXPERIENCE,
-)
 from app.config.settings import (
     CANDIDATE_EMAIL,
     CANDIDATE_LOCATION,
