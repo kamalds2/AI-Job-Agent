@@ -225,7 +225,8 @@ class SharedBrowserClient:
             try:
                 pages = [p for p in self._context.pages if not p.is_closed()]
                 if pages:
-                    self._page = pages[-1]
+                    non_blank = [p for p in pages if p.url and p.url != "about:blank"]
+                    self._page = non_blank[-1] if non_blank else pages[-1]
                     return self._page
                 self._page = await self._context.new_page()
                 return self._page

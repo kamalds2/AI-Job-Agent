@@ -52,110 +52,23 @@ from app.utils.gemini_client import get_gemini_client
 
 logger = logging.getLogger(__name__)
 
-FINANCE_TARGET_ROLES = [
+DEFAULT_TARGET_ROLES = [
+    "Junior Java Developer",
+    "Associate Software Engineer",
+    "Java Developer",
+    "Backend Developer",
     "Financial Analyst",
     "Associate Financial Analyst",
-    "FP&A Analyst",
-    "Investment Banking Analyst",
-    "Equity Research Analyst",
-    "Credit Analyst",
-    "Corporate Finance",
-    "Accounts & Finance",
-    "Junior Financial Analyst",
 ]
 
-
-class FinanceExperienceAnalyzer:
-    """
-    Experience analyzer for Finance & Accounting jobs (Fresher / 0-1 years target).
-    Strictly filters out senior executive titles while ensuring Associate, Analyst,
-    Junior, Trainee, and Fresher jobs are never falsely rejected due to reporting lines.
-    """
-
-    SENIOR_TITLE_PATTERNS = [
-        r"\b(?:senior|sr\.?|lead|principal|staff|architect|director|vp|vice\s+president|head\s+of|avp|svp|evp)\b",
-        r"\b(?:general\s*manager|dgm|gm|cfo|cxo|chief|partner)\b",
-        r"\b(?:[3-9]|\d{2})\s*\+\s*(?:years?|yrs?)\b",
-    ]
-
-    MID_EXPERIENCE_PATTERNS = [
-        # Explicit 3+ years or higher
-        r"\b([3-9]|\d{2,})\s*\+\s*(?:years?|yrs?|yr)\b",
-        r"\b([3-9]|\d{2,})\s*\+?\s*(?:to|-|–|—)\s*\d+\s*(?:years?|yrs?|yr)\b",
-        r"\b2\s*(?:to|-|–|—)\s*([4-9]|\d{2,})\s*(?:years?|yrs?|yr)\b",
-        r"\b(?:minimum|min|at\s+least|requires?|requiring)\s+(?:of\s+)?([3-9]|\d{2,})\s*\+?\s*(?:years?|yrs?|yr)\b",
-        r"\b([3-9]|\d{2,})\s*\+?\s*(?:years?|yrs?|yr)\s+(?:of\s+)?(?:relevant\s+|work\s+|corporate\s+)?(?:experience|exp)\b",
-    ]
-
-    FRESHER_PATTERNS = [
-        r"\b0\s*(?:to|-|–|—)\s*[1-2]\s*(?:years?|yrs?)\b",
-        r"\b0\s*\+\s*(?:years?|yrs?)\b",
-        r"\b1\s*(?:to|-|–|—)\s*2\s*(?:years?|yrs?)\b",
-        r"\b1\s*\+\s*(?:years?|yrs?)\b",
-        r"\b2\s*\+\s*(?:years?|yrs?)\b",
-        r"\b(?:freshers?|intern|internship|graduate|entry\s*level|junior|associate|trainee)\b",
-    ]
-
-    @classmethod
-    def analyze_title(cls, job_title: str) -> Dict:
-        """Fast title screening to reject senior/lead roles while accepting Associate & Analyst."""
-        title_lower = (job_title or "").lower()
-
-        # If title explicitly indicates fresher/junior/trainee/intern/associate, immediately approve!
-        for f_pat in [r"\btrainee\b", r"\bintern\b", r"\binternship\b", r"\bfresher\b", r"\bjunior\b", r"\bassociate\b", r"\bentry\s*level\b", r"\b0\s*-\s*1\b"]:
-            if re.search(f_pat, title_lower):
-                return {"eligible": True, "reason": "Title indicates Fresher / Junior / Associate level", "exp_years": 0.5}
-
-        # Check for senior title keywords
-        for pat in cls.SENIOR_TITLE_PATTERNS:
-            m = re.search(pat, title_lower)
-            if m:
-                matched_kw = m.group(0)
-                return {
-                    "eligible": False,
-                    "reason": f"Title contains senior/lead keyword '{matched_kw}' (exceeds 0-1 yrs)",
-                    "exp_years": 0.0,
-                }
-
-        return {"eligible": True, "reason": "Title is eligible (Fresher / 0-1 yrs)", "exp_years": 1.0}
-
-    @classmethod
-    def analyze(cls, job_title: str, job_description: str) -> Dict:
-        """
-        Screen job description for Finance profile:
-        - Accepts: 0-1 yrs, 0-2 yrs, freshers, associates, juniors, analysts.
-        - Skips: Explicit hard requirement of >= 3 years work experience.
-        - Note: Mentions of 'senior team members' or 'reports to senior' are NOT disqualified.
-        """
-        title_res = cls.analyze_title(job_title)
-        if not title_res["eligible"]:
-            return title_res
-
-        desc_lower = (job_description or "").lower()
-
-        # Check for explicit >2 Years Hard Requirements in description
-        for pat in cls.MID_EXPERIENCE_PATTERNS:
-            m = re.search(pat, desc_lower)
-            if m:
-                matched_text = m.group(0)
-                # If the same text also contains fresher signals, allow it
-                if not any(re.search(f_pat, matched_text) for f_pat in cls.FRESHER_PATTERNS):
-                    return {
-                        "eligible": False,
-                        "reason": f"Job description requires '{matched_text}' (exceeds 0-1 yrs)",
-                        "exp_years": 0.0,
-                    }
-
-        return {
-            "eligible": True,
-            "exp_years": 1.0,
-            "reason": "Standard Finance role (0-1 yrs / Associate eligible)",
-        }
+# For backwards compatibility
+FinanceExperienceAnalyzer = ExperienceAnalyzer
+FINANCE_TARGET_ROLES = DEFAULT_TARGET_ROLES
 
 
 class LinkedInBrowserAgent:
     """
-    Autonomous LinkedIn Browser Auto-Apply Agent for Finance candidates.
+    Autonomous LinkedIn Browser Auto-Apply Agent with candidate-aware screening & application.
     """
 
     def __init__(
@@ -217,6 +130,30 @@ class LinkedInBrowserAgent:
             ],
             auth_url_patterns=["/login", "/authwall", "/signup", "uas/login"],
         )
+
+    async def _safe_goto(self, url: str, timeout: int = 50000) -> bool:
+        """Safely navigates to a URL, ensuring the active page is not closed or detached."""
+        for attempt in range(1, 3):
+            try:
+                self._page = await self.browser_client.ensure_active_page()
+                if not self._page or self._page.is_closed():
+                    if self.browser_client._context:
+                        self._page = await self.browser_client._context.new_page()
+                try:
+                    await self._page.evaluate("window.stop();")
+                except Exception:
+                    pass
+                await self._page.goto(url, wait_until="domcontentloaded", timeout=timeout)
+                await asyncio.sleep(2.0)
+                return True
+            except Exception as e:
+                logger.warning(f"Navigation attempt {attempt}/2 to '{url}' failed: {e}")
+                await asyncio.sleep(1.5)
+                try:
+                    self._page = await self.browser_client.ensure_active_page()
+                except Exception:
+                    pass
+        return False
 
     async def _check_daily_limit_reached(self) -> bool:
         """Check if LinkedIn has enforced daily Easy Apply submission limit."""
@@ -740,7 +677,7 @@ class LinkedInBrowserAgent:
         except Exception:
             pass
 
-    async def _wait_for_job_cards(self, max_wait_sec: float = 12.0) -> int:
+    async def _wait_for_job_cards(self, max_wait_sec: float = 10.0) -> int:
         """
         Polls for LinkedIn job cards to mount in the DOM and triggers container scrolling
         to render virtualized/occluded items. Returns the number of discovered cards.
@@ -748,15 +685,26 @@ class LinkedInBrowserAgent:
         start_time = time.time()
         discovered = 0
 
+        try:
+            self._page = await self.browser_client.ensure_active_page()
+        except Exception:
+            pass
+
+        if not self._page or self._page.is_closed():
+            return 0
+
         # Initial scroll to awaken virtualized list container
         try:
             await self._page.evaluate("""
                 () => {
                     const c = document.querySelector('.jobs-search-results-list') || 
                               document.querySelector('.scaffold-layout__list-container') || 
+                              document.querySelector('ul.scaffold-layout__list-container') ||
                               document.querySelector('.jobs-search-results') || 
                               window;
-                    c.scrollBy(0, 150);
+                    if (c && c.scrollBy) {
+                        c.scrollBy(0, 150);
+                    }
                 }
             """)
         except Exception:
@@ -764,34 +712,35 @@ class LinkedInBrowserAgent:
 
         while time.time() - start_time < max_wait_sec:
             try:
+                if self._page.is_closed():
+                    self._page = await self.browser_client.ensure_active_page()
+
                 card_info = await self._page.evaluate("""
                     () => {
-                        const selectors = [
-                            "li.jobs-search-results__list-item",
-                            "li[data-occludable-job-id]",
-                            "div[data-job-id]",
-                            "div.job-card-container",
-                            "div.job-card-job-posting-card-wrapper",
-                            "ul.scaffold-layout__list-container > li",
-                            "a.job-card-list__title"
-                        ];
-                        let found = 0;
-                        for (const sel of selectors) {
-                            const els = document.querySelectorAll(sel);
-                            if (els && els.length > 0) {
-                                found = Math.max(found, els.length);
-                            }
+                        const listContainer = document.querySelector('.jobs-search-results-list') || 
+                                              document.querySelector('.scaffold-layout__list-container') ||
+                                              document.querySelector('ul.scaffold-layout__list-container');
+                        let count = 0;
+                        if (listContainer) {
+                            const items = listContainer.querySelectorAll(
+                                'li.jobs-search-results__list-item, li[data-occludable-job-id], li.scaffold-layout__list-item'
+                            );
+                            count = items.length;
+                        }
+                        if (count === 0) {
+                            const cards = document.querySelectorAll(
+                                "li.jobs-search-results__list-item, div.job-card-container, div[data-job-id], a.job-card-list__title, div[data-view-name='job-card']"
+                            );
+                            count = cards ? cards.length : 0;
                         }
 
                         // Check for official "No jobs found" indicators
                         const bodyText = (document.body.innerText || '').toLowerCase();
                         const noJobsFound = bodyText.includes('no matching jobs found') ||
                                             bodyText.includes('no exact matches found') ||
-                                            bodyText.includes('try searching for something else') ||
-                                            bodyText.includes('check the spelling') ||
-                                            bodyText.includes('no jobs found');
+                                            bodyText.includes('0 results for');
 
-                        return { count: found, noJobs: noJobsFound };
+                        return { count: count, noJobs: noJobsFound };
                     }
                 """)
                 discovered = card_info.get("count", 0)
@@ -799,7 +748,8 @@ class LinkedInBrowserAgent:
                     logger.info(f"📋 Verified {discovered} job cards rendered in DOM (after {time.time() - start_time:.1f}s)")
                     return discovered
 
-                if card_info.get("noJobs", False):
+                # Only confirm 'no jobs' after at least 4.0s to avoid false early abort on SPA navigation
+                if time.time() - start_time >= 4.0 and card_info.get("noJobs", False):
                     logger.info(f"ℹ️ LinkedIn confirmed 'No matching jobs' screen (after {time.time() - start_time:.1f}s)")
                     return 0
 
@@ -823,6 +773,11 @@ class LinkedInBrowserAgent:
         applied_count = 0
         seen_keys: set[str] = set()
 
+        try:
+            self._page = await self.browser_client.ensure_active_page()
+        except Exception:
+            pass
+
         # Discover initial count of job cards with dynamic DOM polling
         card_count = await self._wait_for_job_cards(max_wait_sec=10.0)
         logger.info(f"📋 Discovered {card_count} job listings on current page")
@@ -830,6 +785,8 @@ class LinkedInBrowserAgent:
             return results, 0
 
         total_to_inspect = min(card_count, max_inspect_per_page)
+        cand = get_active_candidate()
+        cand_exp_numeric = cand.experience_years_numeric if cand else 1.5
 
         for idx in range(total_to_inspect):
             if self.daily_limit_hit:
@@ -846,35 +803,55 @@ class LinkedInBrowserAgent:
                 break
 
             try:
+                self._page = await self.browser_client.ensure_active_page()
+                if not self._page or self._page.is_closed():
+                    logger.warning("Active page lost before inspecting card — recovering...")
+                    self._page = await self.browser_client.ensure_active_page()
+
                 # 1. Scroll container and click the job card dynamically in the live DOM
-                click_success = await self._page.evaluate(f"""
+                click_info = await self._page.evaluate(f"""
                     (i) => {{
-                        const container = document.querySelector('.jobs-search-results-list') || document.querySelector('.scaffold-layout__list-container') || window;
-                        container.scrollBy(0, 120);
-                        let cards = document.querySelectorAll(
-                            "li.jobs-search-results__list-item, li[data-occludable-job-id], div.job-card-container, div[data-job-id], div.job-card-job-posting-card-wrapper, ul.scaffold-layout__list-container > li"
-                        );
-                        if (!cards || cards.length === 0) {{
-                            cards = document.querySelectorAll("div.job-card-container");
+                        const container = document.querySelector('.jobs-search-results-list') || 
+                                          document.querySelector('.scaffold-layout__list-container') || 
+                                          document.querySelector('ul.scaffold-layout__list-container') ||
+                                          window;
+                        if (container && container.scrollBy) {{
+                            container.scrollBy(0, 120);
                         }}
+                        let cards = [];
+                        const listContainer = document.querySelector('.jobs-search-results-list') || 
+                                              document.querySelector('.scaffold-layout__list-container') || 
+                                              document.querySelector('ul.scaffold-layout__list-container');
+                        if (listContainer) {{
+                            cards = Array.from(listContainer.querySelectorAll(
+                                'li.jobs-search-results__list-item, li[data-occludable-job-id], li.scaffold-layout__list-item'
+                            ));
+                        }}
+                        if (!cards || cards.length === 0) {{
+                            cards = Array.from(document.querySelectorAll(
+                                'div.job-card-container, div[data-job-id], div[data-view-name="job-card"]'
+                            ));
+                        }}
+
                         if (i < cards.length) {{
                             cards[i].scrollIntoView({{ behavior: 'instant', block: 'center' }});
-                            const links = cards[i].querySelectorAll("a");
-                            links.forEach(a => a.removeAttribute("target"));
-                            const link = cards[i].querySelector("a.job-card-list__title, a.job-card-container__link, a");
+                            cards[i].querySelectorAll('a').forEach(a => a.removeAttribute('target'));
+                            const link = cards[i].querySelector('a.job-card-list__title, a.job-card-container__link, a[href*="/jobs/view/"], a');
                             if (link) {{
-                                link.removeAttribute("target");
+                                link.removeAttribute('target');
                                 link.click();
                             }} else {{
                                 cards[i].click();
                             }}
-                            return true;
+                            const cardTitle = cards[i].querySelector('a.job-card-list__title, .job-card-container__link, strong')?.innerText || '';
+                            const cardComp = cards[i].querySelector('.job-card-container__primary-description, .job-card-container__company-name, .artdeco-entity-lockup__subtitle')?.innerText || '';
+                            return {{ success: true, cardTitle: cardTitle.trim(), cardComp: cardComp.trim() }};
                         }}
-                        return false;
+                        return {{ success: false, cardTitle: '', cardComp: '' }};
                     }}
                 """, idx)
 
-                if not click_success:
+                if not click_info.get("success"):
                     logger.warning(f"Could not click job card {idx + 1} — reaching end of rendered cards")
                     break
 
@@ -885,16 +862,20 @@ class LinkedInBrowserAgent:
                     self.daily_limit_hit = True
                     break
 
-                # 2. Extract title & company from details pane
+                # 2. Extract title & company from details pane (with card fallback)
                 title_elem = await self._page.query_selector(
-                    ".job-details-jobs-unified-top-card__job-title, .jobs-unified-top-card__job-title, h1.t-24, h2.topcard__title, .jobs-unified-top-card__content--two-pane h1"
+                    ".job-details-jobs-unified-top-card__job-title, .jobs-unified-top-card__job-title, h1.t-24, h1, h2.topcard__title, .jobs-unified-top-card__content--two-pane h1"
                 )
-                title = (await title_elem.inner_text()).strip() if title_elem else ""
+                title = (await title_elem.inner_text()).strip() if title_elem else click_info.get("cardTitle", "")
+                if not title:
+                    title = click_info.get("cardTitle", "")
 
                 company_elem = await self._page.query_selector(
                     ".job-details-jobs-unified-top-card__company-name, .jobs-unified-top-card__company-name, .jobs-unified-top-card__subtitle-primary-grouping a, a.topcard__org-name-link"
                 )
-                company = (await company_elem.inner_text()).strip() if company_elem else "Company"
+                company = (await company_elem.inner_text()).strip() if company_elem else click_info.get("cardComp", "Company")
+                if not company:
+                    company = click_info.get("cardComp", "Company")
 
                 # Deduplication check
                 job_id_match = re.search(r"currentJobId=(\d+)", self._page.url) or re.search(r"/jobs/view/(\d+)", self._page.url)
@@ -917,11 +898,11 @@ class LinkedInBrowserAgent:
                 # 3. Expand full JD by clicking "...more" button
                 try:
                     expand_btn = await self._page.query_selector(
-                        "button.jobs-description__footer-button, button[aria-label*='more'], footer.artdeco-card__actions button, .show-more-less-html__button"
+                        "button.jobs-description__footer-button, button[aria-label*='more'], button[aria-label*='See more'], footer.artdeco-card__actions button, .show-more-less-html__button, button:has-text('See more'), button:has-text('...more')"
                     )
                     if expand_btn and await expand_btn.is_visible():
                         await expand_btn.click(force=True)
-                        await asyncio.sleep(1.0)
+                        await asyncio.sleep(0.8)
                 except Exception:
                     pass
 
@@ -986,10 +967,10 @@ class LinkedInBrowserAgent:
 
                 # 8. Detect Apply Button Type
                 apply_btn = await self._page.query_selector(
-                    ".jobs-apply-button--top-card button, button.jobs-apply-button, .jobs-unified-top-card button[aria-label*='Apply']"
+                    ".jobs-apply-button--top-card button, button.jobs-apply-button, .jobs-unified-top-card button[aria-label*='Apply'], button:has-text('Easy Apply')"
                 )
                 if not apply_btn or not await apply_btn.is_visible():
-                    apply_btn = await self._page.query_selector("button:has-text('Easy Apply'), button:has-text('Apply')")
+                    apply_btn = await self._page.query_selector("button:has-text('Apply')")
 
                 if not apply_btn or not await apply_btn.is_visible():
                     if await self._check_daily_limit_reached():
@@ -1018,8 +999,10 @@ class LinkedInBrowserAgent:
                             ext_url = new_tab.url
                             logger.info(f"🌐 Opened external career portal: {ext_url}")
                             await new_tab.close()
+                            self._page = await self.browser_client.ensure_active_page()
                     except Exception as e:
                         logger.debug(f"External apply click note: {e}")
+                        self._page = await self.browser_client.ensure_active_page()
 
                     applied_count += 1
                     JobTracker.record_job("linkedin", company, title, job_url=job_url, status="APPLIED_EXTERNAL", resume_version=tailored_pdf_path)
@@ -1046,8 +1029,10 @@ class LinkedInBrowserAgent:
                     job_title=title,
                     company=company,
                     resume_pdf_path=tailored_pdf_path,
-                    exp_years=1.0,
+                    exp_years=cand_exp_numeric,
                 )
+
+                self._page = await self.browser_client.ensure_active_page()
 
                 if apply_status == "DAILY_LIMIT_REACHED" or self.daily_limit_hit:
                     logger.warning("⛔ [LinkedIn Daily Limit Reached] Exiting LinkedIn immediately!")
@@ -1072,6 +1057,10 @@ class LinkedInBrowserAgent:
 
             except Exception as e:
                 logger.error(f"Error processing job card {idx + 1}: {e}")
+                try:
+                    self._page = await self.browser_client.ensure_active_page()
+                except Exception:
+                    pass
 
         return results, applied_count
 
@@ -1082,19 +1071,34 @@ class LinkedInBrowserAgent:
         location: str = "India",
     ) -> List[Dict]:
         """
-        Executes multi-role sweep across Finance roles on LinkedIn.
+        Executes multi-role sweep across target candidate roles on LinkedIn.
         Applies up to target_applied applications and returns summary.
         """
         applied_count = 0
         all_results = []
 
-        target_roles = getattr(settings, "CANDIDATE_TARGET_ROLES", None) or FINANCE_TARGET_ROLES
-        cand_exp = getattr(settings, "CANDIDATE_EXPERIENCE_YEARS", "0-2 yrs")
+        cand = get_active_candidate()
+        target_roles = (cand.target_roles if cand and cand.target_roles else None) or getattr(settings, "CANDIDATE_TARGET_ROLES", None) or DEFAULT_TARGET_ROLES
+        cand_exp = cand.experience_years if cand else getattr(settings, "CANDIDATE_EXPERIENCE_YEARS", "0-2 yrs")
+        cand_name = cand.name if cand else getattr(settings, "CANDIDATE_NAME", "Candidate")
+        location = location or (cand.location if cand else "India")
+
         logger.info("\n" + "=" * 65)
-        logger.info(f"🔵 [LINKEDIN BROWSER AGENT] Starting run (Target: {target_applied} applications, {cand_exp})")
-        logger.info("   🎯 Experience Filters: Internship (1), Entry level (2), Associate (3)")
-        logger.info("   🎯 Apply Filter: Easy Apply (f_AL=true)")
+        logger.info(f"🔵 [LINKEDIN BROWSER AGENT] Starting run for {cand_name} (Target: {target_applied} applications, {cand_exp})")
+        logger.info("   🎯 Filters: Past 24h (f_TPR=r86400), Easy Apply (f_AL=true), <10 Applicants (f_EA=true)")
         logger.info("=" * 65)
+
+        # Filter progression tiers:
+        # Tier 1: 24h + Easy Apply + Under 10 applicants + Sort by DD
+        # Tier 2: Past week (r604800) + Easy Apply + Under 10 applicants + Sort by DD
+        # Tier 3: Past week (r604800) + Easy Apply + Sort by DD
+        # Tier 4: Anytime + Easy Apply + Sort by DD
+        filter_tiers = [
+            ("Past 24h & <10 Applicants", "f_TPR=r86400&f_AL=true&f_EA=true&sortBy=DD"),
+            ("Past Week & <10 Applicants", "f_TPR=r604800&f_AL=true&f_EA=true&sortBy=DD"),
+            ("Past Week & Easy Apply", "f_TPR=r604800&f_AL=true&sortBy=DD"),
+            ("Anytime & Easy Apply", "f_AL=true&sortBy=DD"),
+        ]
 
         for role_idx, current_role in enumerate(target_roles, 1):
             if applied_count >= target_applied:
@@ -1106,74 +1110,74 @@ class LinkedInBrowserAgent:
 
             logger.info(f"\n{'#'*65}\n🎯 [ROLE {role_idx}/{len(target_roles)}] Searching LinkedIn: '{current_role}' ({location}) [Target: {target_applied}]\n{'#'*65}")
 
-            # 1. Determine active filter window (24h -> past week -> anytime) for current_role
-            active_filter = "f_TPR=r86400&f_AL=true&sortBy=DD"
-            test_url = f"https://www.linkedin.com/jobs/search/?keywords={quote_plus(current_role)}&location={quote_plus(location)}&{active_filter}&start=0"
+            active_filter = None
+            card_count = 0
 
-            try:
-                await self._page.goto(test_url, wait_until="domcontentloaded", timeout=50000)
-                card_count = await self._wait_for_job_cards(max_wait_sec=8.0)
-
-                if card_count == 0:
-                    logger.info(f"ℹ️ 0 jobs in past 24h for '{current_role}', broadening to past week...")
-                    active_filter = "f_TPR=r604800&f_AL=true&sortBy=DD"
-                    test_url = f"https://www.linkedin.com/jobs/search/?keywords={quote_plus(current_role)}&location={quote_plus(location)}&{active_filter}&start=0"
-                    await self._page.goto(test_url, wait_until="domcontentloaded", timeout=50000)
-                    card_count = await self._wait_for_job_cards(max_wait_sec=8.0)
-
-                    if card_count == 0:
-                        logger.info(f"ℹ️ 0 jobs in past week for '{current_role}', broadening to anytime...")
-                        active_filter = "f_AL=true&sortBy=DD"
-                        test_url = f"https://www.linkedin.com/jobs/search/?keywords={quote_plus(current_role)}&location={quote_plus(location)}&{active_filter}&start=0"
-                        await self._page.goto(test_url, wait_until="domcontentloaded", timeout=50000)
-                        card_count = await self._wait_for_job_cards(max_wait_sec=8.0)
-
-                if card_count == 0:
-                    logger.info(f"🛑 No Easy Apply jobs found on LinkedIn for '{current_role}' at any timeframe. Moving to next role...")
+            for tier_name, filter_params in filter_tiers:
+                test_url = (
+                    f"https://www.linkedin.com/jobs/search/?"
+                    f"keywords={quote_plus(current_role)}&"
+                    f"location={quote_plus(location)}&"
+                    f"{filter_params}&"
+                    f"start=0"
+                )
+                logger.info(f"🔎 Checking [{tier_name}] filter for '{current_role}'...")
+                nav_ok = await self._safe_goto(test_url)
+                if not nav_ok:
                     continue
 
-                # 2. Paginate through pages (Page 1, 2, 3, 4, 5...) until target applied or end of listings
-                page_num = 0
-                max_pages = 6
-                role_applied = 0
+                card_count = await self._wait_for_job_cards(max_wait_sec=8.0)
+                if card_count > 0:
+                    logger.info(f"🎯 Found {card_count} jobs using [{tier_name}] filter for '{current_role}'!")
+                    active_filter = filter_params
+                    break
+                else:
+                    logger.info(f"ℹ️ 0 jobs under [{tier_name}] for '{current_role}', checking next tier...")
 
-                while page_num < max_pages and applied_count < target_applied:
-                    if self.daily_limit_hit:
-                        break
-
-                    start_offset = page_num * 25
-                    logger.info(f"\n📄 [LinkedIn: '{current_role}'] Processing Page {page_num + 1} (start={start_offset})...")
-
-                    # If page_num > 0, navigate to subsequent page URL
-                    if page_num > 0:
-                        page_url = (
-                            f"https://www.linkedin.com/jobs/search/?"
-                            f"keywords={quote_plus(current_role)}&"
-                            f"location={quote_plus(location)}&"
-                            f"{active_filter}&"
-                            f"start={start_offset}"
-                        )
-                        await self._page.goto(page_url, wait_until="domcontentloaded", timeout=50000)
-
-                    results, applied_on_page = await self.extract_and_apply_jobs(
-                        target_applied=target_applied - applied_count,
-                        max_inspect_per_page=max_inspect,
-                    )
-
-                    all_results.extend([r for r in results if r.get("status") in ("APPLIED", "APPLIED_EXTERNAL", "DRY_RUN_COMPLETED")])
-                    role_applied += applied_on_page
-                    applied_count += applied_on_page
-
-                    # If this page had 0 results or cards, we reached the end of available jobs for this role
-                    if not results or len(results) == 0:
-                        logger.info(f"🛑 Reached the end of available jobs for '{current_role}' at Page {page_num + 1}.")
-                        break
-
-                    page_num += 1
-
-            except Exception as page_err:
-                logger.warning(f"Error on role page '{current_role}': {page_err}")
+            if not active_filter or card_count == 0:
+                logger.info(f"🛑 No Easy Apply jobs found on LinkedIn for '{current_role}' at any timeframe/filter. Moving to next role...")
                 continue
+
+            # Paginate through pages (Page 1, 2, 3...) until target reached
+            page_num = 0
+            max_pages = 6
+            role_applied = 0
+
+            while page_num < max_pages and applied_count < target_applied:
+                if self.daily_limit_hit:
+                    break
+
+                start_offset = page_num * 25
+                logger.info(f"\n📄 [LinkedIn: '{current_role}'] Processing Page {page_num + 1} (start={start_offset})...")
+
+                if page_num > 0:
+                    page_url = (
+                        f"https://www.linkedin.com/jobs/search/?"
+                        f"keywords={quote_plus(current_role)}&"
+                        f"location={quote_plus(location)}&"
+                        f"{active_filter}&"
+                        f"start={start_offset}"
+                    )
+                    nav_ok = await self._safe_goto(page_url)
+                    if not nav_ok:
+                        logger.warning(f"Failed to navigate to Page {page_num + 1} for '{current_role}'. Skipping page.")
+                        break
+
+                results, applied_on_page = await self.extract_and_apply_jobs(
+                    target_applied=target_applied - applied_count,
+                    max_inspect_per_page=max_inspect,
+                )
+
+                all_results.extend([r for r in results if r.get("status") in ("APPLIED", "APPLIED_EXTERNAL", "DRY_RUN_COMPLETED")])
+                role_applied += applied_on_page
+                applied_count += applied_on_page
+
+                # If this page had 0 results or cards, we reached the end of available jobs for this role
+                if not results or len(results) == 0:
+                    logger.info(f"🛑 Reached the end of available jobs for '{current_role}' at Page {page_num + 1}.")
+                    break
+
+                page_num += 1
 
         logger.info(f"\n🏁 [LinkedIn Complete] Successfully submitted/recorded {applied_count}/{target_applied} jobs.")
         return all_results
