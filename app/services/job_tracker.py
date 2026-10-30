@@ -64,6 +64,23 @@ class JobTracker:
         return cls.is_applied_or_emailed(portal, company, title, job_id)
 
     @classmethod
+    def is_already_applied(
+        cls,
+        portal: str = "",
+        company: str = "",
+        title: str = "",
+        job_url: str = "",
+        job_id: str = "",
+        **kwargs,
+    ) -> bool:
+        """Convenience method checking if job was already applied or processed."""
+        if job_url and not job_id:
+            m = re.search(r"/jobs/view/(\d+)", job_url) or re.search(r"currentJobId=(\d+)", job_url)
+            if m:
+                job_id = m.group(1)
+        return cls.is_applied_or_emailed(portal=portal, company=company, title=title, job_id=job_id)
+
+    @classmethod
     def record_job(
         cls,
         portal: str,
@@ -72,6 +89,7 @@ class JobTracker:
         job_id: str = "",
         status: str = "APPLIED",
         job_url: str = "",
+        **kwargs,
     ):
         """Record job in history, and add to deduplication keys ONLY if applied or emailed."""
         TRACKING_FILE.parent.mkdir(parents=True, exist_ok=True)
