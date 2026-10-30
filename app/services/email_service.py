@@ -185,15 +185,8 @@ class EmailService:
             match_score=match_score,
         )
 
-        pref = LLM_PROVIDER.lower()
-        if pref == "gemini":
-            providers = ["gemini"]
-        elif pref == "claude":
-            providers = ["claude"]
-        elif pref == "openai":
-            providers = ["openai"]
-        else:
-            providers = ["gemini", "claude", "openai"]
+        # Gemini is the exclusive model provider (Claude/OpenAI disabled per user instruction)
+        providers = ["gemini"]
 
         for provider in providers:
             if provider == "gemini" and self._gemini:
@@ -212,40 +205,6 @@ class EmailService:
                             return draft
                 except Exception as e:
                     logger.warning(f"[Gemini] Email draft failed: {e}")
-
-            elif provider == "claude" and self._claude:
-                try:
-                    msg = self._claude.messages.create(
-                        model=CLAUDE_MODEL,
-                        max_tokens=1024,
-                        system=EMAIL_DRAFTING_SYSTEM_PROMPT,
-                        messages=[{"role": "user", "content": user_prompt}],
-                    )
-                    draft = self._parse_llm_response(msg.content[0].text)
-                    if draft:
-                        draft["_source"] = "claude"
-                        logger.info(f"[Claude] Email drafted for '{job_title}' @ {company}")
-                        return draft
-                except Exception as e:
-                    logger.warning(f"[Claude] Email draft failed: {e}")
-
-            elif provider == "openai" and self._openai:
-                try:
-                    resp = self._openai.chat.completions.create(
-                        model="gpt-4o-mini",
-                        max_tokens=1024,
-                        messages=[
-                            {"role": "system", "content": EMAIL_DRAFTING_SYSTEM_PROMPT},
-                            {"role": "user", "content": user_prompt},
-                        ],
-                    )
-                    draft = self._parse_llm_response(resp.choices[0].message.content)
-                    if draft:
-                        draft["_source"] = "openai"
-                        logger.info(f"[OpenAI] Email drafted for '{job_title}' @ {company}")
-                        return draft
-                except Exception as e:
-                    logger.warning(f"[OpenAI] Email draft failed: {e}")
 
         # Fallback template
         logger.info(f"[Template] Using fallback email for '{job_title}' @ {company}")

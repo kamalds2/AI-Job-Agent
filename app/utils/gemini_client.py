@@ -31,10 +31,10 @@ logger = logging.getLogger(__name__)
 
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 GEMINI_FALLBACK_MODELS = [
-    "gemini-2.0-flash-exp",
     "gemini-2.5-flash",
-    "gemini-2.5-flash-preview-05-20",
-    "gemini-1.5-flash-latest",
+    "gemini-flash-latest",
+    "gemini-flash-lite-latest",
+    "gemini-3.5-flash",
 ]
 
 
@@ -65,6 +65,8 @@ class GeminiClient:
 
         self.current_key_idx = 0
         self.key_cooldowns: dict[str, float] = {}  # key -> cooldown expiry timestamp
+        self._last_request_time: float = 0.0
+        self._min_request_interval: float = 4.0  # seconds between calls (enforces safe <= 15 RPM)
 
         self.model = model or GEMINI_MODEL or "gemini-3.6-flash"
         verify_ssl = False if sys.platform == "win32" else True
@@ -73,6 +75,15 @@ class GeminiClient:
     @property
     def is_configured(self) -> bool:
         return len(self.api_keys) > 0
+
+    def _throttle(self):
+        """Enforce spacing between consecutive Gemini requests to stay safely below 15 RPM."""
+        now = time.time()
+        elapsed = now - self._last_request_time
+        if elapsed < self._min_request_interval:
+            sleep_time = self._min_request_interval - elapsed
+            time.sleep(sleep_time)
+        self._last_request_time = time.time()
 
     def _get_active_api_key(self) -> Optional[str]:
         """Return the next available Gemini API key not currently in cooldown."""
@@ -101,36 +112,7 @@ class GeminiClient:
         system_instruction: Optional[str] = None,
         json_mode: bool = False,
     ) -> Optional[str]:
-        """Failover to OpenAI if Gemini agents/quota are exhausted."""
-        if not OPENAI_API_KEY or not OPENAI_API_KEY.startswith("sk-"):
-            return None
-        try:
-            logger.info("🔄 [Failover] Rotating to OpenAI (gpt-4o-mini)...")
-            messages = []
-            if system_instruction:
-                messages.append({"role": "system", "content": system_instruction})
-            messages.append({"role": "user", "content": prompt})
-
-            payload = {
-                "model": "gpt-4o-mini",
-                "messages": messages,
-                "temperature": 0.1,
-            }
-            if json_mode:
-                payload["response_format"] = {"type": "json_object"}
-
-            headers = {
-                "Authorization": f"Bearer {OPENAI_API_KEY}",
-                "Content-Type": "application/json",
-            }
-            resp = self._http_client.post("https://api.openai.com/v1/chat/completions", json=payload, headers=headers)
-            if resp.status_code == 200:
-                data = resp.json()
-                return data["choices"][0]["message"]["content"].strip()
-            elif resp.status_code == 429:
-                logger.warning("OpenAI quota exceeded (429).")
-        except Exception as e:
-            logger.warning(f"OpenAI fallback error: {e}")
+        """OpenAI fallback disabled per user instruction."""
         return None
 
     def _call_claude_fallback(
@@ -138,31 +120,7 @@ class GeminiClient:
         prompt: str,
         system_instruction: Optional[str] = None,
     ) -> Optional[str]:
-        """Failover to Anthropic Claude if available."""
-        if not ANTHROPIC_API_KEY or not ANTHROPIC_API_KEY.startswith("sk-ant-"):
-            return None
-        for cm in ["claude-3-5-haiku-20241022", "claude-3-haiku-20240307", CLAUDE_MODEL]:
-            try:
-                logger.info(f"🔄 [Failover] Rotating to Claude ({cm})...")
-                payload: dict[str, Any] = {
-                    "model": cm,
-                    "max_tokens": 1024,
-                    "messages": [{"role": "user", "content": prompt}],
-                }
-                if system_instruction:
-                    payload["system"] = system_instruction
-
-                headers = {
-                    "x-api-key": ANTHROPIC_API_KEY,
-                    "anthropic-version": "2023-06-01",
-                    "content-type": "application/json",
-                }
-                resp = self._http_client.post("https://api.anthropic.com/v1/messages", json=payload, headers=headers)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    return data["content"][0]["text"].strip()
-            except Exception as e:
-                logger.warning(f"Claude fallback error: {e}")
+        """Claude fallback disabled per user instruction."""
         return None
 
     def generate_content(
@@ -210,10 +168,11 @@ class GeminiClient:
                 if json_mode:
                     payload["generationConfig"]["responseMimeType"] = "application/json"
 
-                # Retry up to 2 attempts on the SAME model before rotating to next fallback model
-                max_model_retries = 2
+                # Retry up to 3 attempts on the SAME model before rotating
+                max_model_retries = 3
                 for attempt in range(1, max_model_retries + 1):
                     try:
+                        self._throttle()
                         response = self._http_client.post(url, json=payload)
                         if response.status_code == 200:
                             data = response.json()
@@ -230,19 +189,21 @@ class GeminiClient:
                             # If daily quota is permanently exhausted, break to next model/key
                             if "daily" in resp_body and ("quota" in resp_body or "resource_exhausted" in resp_body):
                                 logger.warning(f"⛔ [Gemini:{model_name}] Daily quota reached on {key_hint}. Rotating key/model...")
+                                self._mark_key_rate_limited(current_key, cooldown_seconds=300.0)
                                 break
 
-                            # Standard per-minute rate limit: wait and retry on the SAME model
-                            backoff = attempt * 3  # 3s, 6s
-                            logger.info(
+                            # Standard per-minute rate limit: pause 25 seconds per user instruction
+                            backoff = 25.0
+                            logger.warning(
                                 f"⏳ [Gemini:{model_name}] 429 Rate Limit on {key_hint} (Attempt {attempt}/{max_model_retries}). "
-                                f"Waiting {backoff}s before retrying..."
+                                f"Pausing automation for {backoff:.0f}s to reset quota window..."
                             )
                             time.sleep(backoff)
+                            self._last_request_time = time.time()
                             continue
 
                         if response.status_code in (500, 503):
-                            backoff = attempt * 2
+                            backoff = attempt * 3
                             logger.warning(f"⚠️ [Gemini:{model_name}] Server busy ({response.status_code}). Retrying in {backoff}s...")
                             time.sleep(backoff)
                             continue
@@ -252,21 +213,12 @@ class GeminiClient:
                             break
 
                     except Exception as e:
-                        logger.warning(f"⚠️ [Gemini:{model_name}] Connection note: {e}. Retrying in 2s...")
-                        time.sleep(2.0)
+                        logger.warning(f"⚠️ [Gemini:{model_name}] Connection note: {e}. Retrying in 3s...")
+                        time.sleep(3.0)
                         continue
 
-        # If all Gemini keys/models hit quota after all retries, fallback to OpenAI and Claude if configured
-        if OPENAI_API_KEY and len(OPENAI_API_KEY.strip()) > 15:
-            openai_resp = self._call_openai_fallback(prompt, system_instruction, json_mode)
-            if openai_resp:
-                return openai_resp
-
-        if ANTHROPIC_API_KEY and len(ANTHROPIC_API_KEY.strip()) > 15:
-            claude_resp = self._call_claude_fallback(prompt, system_instruction)
-            if claude_resp:
-                return claude_resp
-
+        # Alternate models (OpenAI/Claude) disabled per user instruction
+        logger.warning("⛔ [Gemini Quota] Gemini requests exhausted. Returning fallback template directly.")
         return None
 
     def generate_vision_content(
@@ -319,6 +271,7 @@ class GeminiClient:
                     max_vision_retries = 3
                     for attempt in range(1, max_vision_retries + 1):
                         try:
+                            self._throttle()
                             response = self._http_client.post(url, json=payload, timeout=40.0)
                             if response.status_code == 200:
                                 data = response.json()
@@ -328,12 +281,13 @@ class GeminiClient:
                                     if c_parts:
                                         return "".join(p.get("text", "") for p in c_parts).strip()
                             elif response.status_code == 429:
-                                backoff = attempt * 4
-                                logger.info(f"⏳ [Gemini-Vision:{model_name}] 429 Rate Limit (Attempt {attempt}/{max_vision_retries}). Pausing {backoff}s...")
+                                backoff = 25.0
+                                logger.info(f"⏳ [Gemini-Vision:{model_name}] 429 Rate Limit (Attempt {attempt}/{max_vision_retries}). Pausing {backoff:.0f}s...")
                                 time.sleep(backoff)
+                                self._last_request_time = time.time()
                                 continue
                         except Exception:
-                            time.sleep(2.0)
+                            time.sleep(3.0)
                             continue
         except Exception as e:
             logger.warning(f"Error in generate_vision_content: {e}")
@@ -344,7 +298,7 @@ class GeminiClient:
 def get_gemini_client() -> Optional[GeminiClient]:
     """Helper factory to obtain a configured GeminiClient instance."""
     client = GeminiClient()
-    if client.is_configured or OPENAI_API_KEY or ANTHROPIC_API_KEY:
+    if client.is_configured:
         return client
     return None
 

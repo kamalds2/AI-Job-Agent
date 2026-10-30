@@ -225,16 +225,8 @@ class ScoringService:
             )
 
     def _get_providers_order(self) -> list[str]:
-        """Determine order of providers based on settings & availability."""
-        pref = LLM_PROVIDER.lower()
-        if pref == "gemini":
-            return ["gemini"]
-        elif pref == "claude":
-            return ["claude"]
-        elif pref == "openai":
-            return ["openai"]
-        else:
-            return ["gemini", "claude", "openai"]
+        """Determine order of providers: Gemini exclusively (Claude/OpenAI disabled)."""
+        return ["gemini"]
 
     def score_job(
         self,
