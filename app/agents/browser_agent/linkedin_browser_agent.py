@@ -740,6 +740,76 @@ class LinkedInBrowserAgent:
         except Exception:
             pass
 
+    async def _wait_for_job_cards(self, max_wait_sec: float = 12.0) -> int:
+        """
+        Polls for LinkedIn job cards to mount in the DOM and triggers container scrolling
+        to render virtualized/occluded items. Returns the number of discovered cards.
+        """
+        start_time = time.time()
+        discovered = 0
+
+        # Initial scroll to awaken virtualized list container
+        try:
+            await self._page.evaluate("""
+                () => {
+                    const c = document.querySelector('.jobs-search-results-list') || 
+                              document.querySelector('.scaffold-layout__list-container') || 
+                              document.querySelector('.jobs-search-results') || 
+                              window;
+                    c.scrollBy(0, 150);
+                }
+            """)
+        except Exception:
+            pass
+
+        while time.time() - start_time < max_wait_sec:
+            try:
+                card_info = await self._page.evaluate("""
+                    () => {
+                        const selectors = [
+                            "li.jobs-search-results__list-item",
+                            "li[data-occludable-job-id]",
+                            "div[data-job-id]",
+                            "div.job-card-container",
+                            "div.job-card-job-posting-card-wrapper",
+                            "ul.scaffold-layout__list-container > li",
+                            "a.job-card-list__title"
+                        ];
+                        let found = 0;
+                        for (const sel of selectors) {
+                            const els = document.querySelectorAll(sel);
+                            if (els && els.length > 0) {
+                                found = Math.max(found, els.length);
+                            }
+                        }
+
+                        // Check for official "No jobs found" indicators
+                        const bodyText = (document.body.innerText || '').toLowerCase();
+                        const noJobsFound = bodyText.includes('no matching jobs found') ||
+                                            bodyText.includes('no exact matches found') ||
+                                            bodyText.includes('try searching for something else') ||
+                                            bodyText.includes('check the spelling') ||
+                                            bodyText.includes('no jobs found');
+
+                        return { count: found, noJobs: noJobsFound };
+                    }
+                """)
+                discovered = card_info.get("count", 0)
+                if discovered > 0:
+                    logger.info(f"📋 Verified {discovered} job cards rendered in DOM (after {time.time() - start_time:.1f}s)")
+                    return discovered
+
+                if card_info.get("noJobs", False):
+                    logger.info(f"ℹ️ LinkedIn confirmed 'No matching jobs' screen (after {time.time() - start_time:.1f}s)")
+                    return 0
+
+            except Exception:
+                pass
+
+            await asyncio.sleep(1.0)
+
+        return discovered
+
     async def extract_and_apply_jobs(
         self,
         target_applied: int = 20,
@@ -753,19 +823,13 @@ class LinkedInBrowserAgent:
         applied_count = 0
         seen_keys: set[str] = set()
 
-        # Discover initial count of job cards (query only top-level list items to avoid duplicate counts)
-        card_count = await self._page.evaluate("""
-            () => {
-                let cards = document.querySelectorAll("li.jobs-search-results__list-item, li[data-occludable-job-id]");
-                if (!cards || cards.length === 0) {
-                    cards = document.querySelectorAll("div.job-card-container");
-                }
-                return cards.length;
-            }
-        """)
+        # Discover initial count of job cards with dynamic DOM polling
+        card_count = await self._wait_for_job_cards(max_wait_sec=10.0)
         logger.info(f"📋 Discovered {card_count} job listings on current page")
+        if card_count == 0:
+            return results, 0
 
-        total_to_inspect = min(card_count if card_count > 0 else max_inspect_per_page, max_inspect_per_page)
+        total_to_inspect = min(card_count, max_inspect_per_page)
 
         for idx in range(total_to_inspect):
             if self.daily_limit_hit:
@@ -787,7 +851,9 @@ class LinkedInBrowserAgent:
                     (i) => {{
                         const container = document.querySelector('.jobs-search-results-list') || document.querySelector('.scaffold-layout__list-container') || window;
                         container.scrollBy(0, 120);
-                        let cards = document.querySelectorAll("li.jobs-search-results__list-item, li[data-occludable-job-id]");
+                        let cards = document.querySelectorAll(
+                            "li.jobs-search-results__list-item, li[data-occludable-job-id], div.job-card-container, div[data-job-id], div.job-card-job-posting-card-wrapper, ul.scaffold-layout__list-container > li"
+                        );
                         if (!cards || cards.length === 0) {{
                             cards = document.querySelectorAll("div.job-card-container");
                         }}
@@ -1040,61 +1106,54 @@ class LinkedInBrowserAgent:
 
             logger.info(f"\n{'#'*65}\n🎯 [ROLE {role_idx}/{len(target_roles)}] Searching LinkedIn: '{current_role}' ({location}) [Target: {target_applied}]\n{'#'*65}")
 
-            role_applied = 0
-            page_num = 0
-            while role_applied < target_applied and applied_count < target_applied and page_num < 4:
-                start_offset = page_num * 25
-                logger.info(f"\n📄 [LinkedIn: '{current_role}'] Page {page_num + 1} (start={start_offset})...")
+            # 1. Determine active filter window (24h -> past week -> anytime) for current_role
+            active_filter = "f_TPR=r86400&f_AL=true&sortBy=DD"
+            test_url = f"https://www.linkedin.com/jobs/search/?keywords={quote_plus(current_role)}&location={quote_plus(location)}&{active_filter}&start=0"
 
-                search_url = (
-                    f"https://www.linkedin.com/jobs/search/?"
-                    f"keywords={quote_plus(current_role)}&"
-                    f"location={quote_plus(location)}&"
-                    f"f_TPR=r86400&"
-                    f"f_AL=true&"
-                    f"sortBy=DD&"
-                    f"start={start_offset}"
-                )
+            try:
+                await self._page.goto(test_url, wait_until="domcontentloaded", timeout=50000)
+                card_count = await self._wait_for_job_cards(max_wait_sec=8.0)
 
-                try:
-                    await self._page.goto(search_url, wait_until="domcontentloaded", timeout=50000)
-                    await asyncio.sleep(3.0)
+                if card_count == 0:
+                    logger.info(f"ℹ️ 0 jobs in past 24h for '{current_role}', broadening to past week...")
+                    active_filter = "f_TPR=r604800&f_AL=true&sortBy=DD"
+                    test_url = f"https://www.linkedin.com/jobs/search/?keywords={quote_plus(current_role)}&location={quote_plus(location)}&{active_filter}&start=0"
+                    await self._page.goto(test_url, wait_until="domcontentloaded", timeout=50000)
+                    card_count = await self._wait_for_job_cards(max_wait_sec=8.0)
 
-                    # Check if 0 jobs found on past 24h, broaden to past week and then anytime
-                    card_count = await self._page.evaluate("""
-                        () => document.querySelectorAll("li[data-occludable-job-id], div.job-card-container, div[data-job-id], li.jobs-search-results__list-item").length
-                    """)
+                    if card_count == 0:
+                        logger.info(f"ℹ️ 0 jobs in past week for '{current_role}', broadening to anytime...")
+                        active_filter = "f_AL=true&sortBy=DD"
+                        test_url = f"https://www.linkedin.com/jobs/search/?keywords={quote_plus(current_role)}&location={quote_plus(location)}&{active_filter}&start=0"
+                        await self._page.goto(test_url, wait_until="domcontentloaded", timeout=50000)
+                        card_count = await self._wait_for_job_cards(max_wait_sec=8.0)
 
-                    if card_count == 0 and page_num == 0:
-                        logger.info(f"ℹ️ 0 jobs in past 24h for '{current_role}', broadening to past week...")
-                        search_url_week = (
+                if card_count == 0:
+                    logger.info(f"🛑 No Easy Apply jobs found on LinkedIn for '{current_role}' at any timeframe. Moving to next role...")
+                    continue
+
+                # 2. Paginate through pages (Page 1, 2, 3, 4, 5...) until target applied or end of listings
+                page_num = 0
+                max_pages = 6
+                role_applied = 0
+
+                while page_num < max_pages and applied_count < target_applied:
+                    if self.daily_limit_hit:
+                        break
+
+                    start_offset = page_num * 25
+                    logger.info(f"\n📄 [LinkedIn: '{current_role}'] Processing Page {page_num + 1} (start={start_offset})...")
+
+                    # If page_num > 0, navigate to subsequent page URL
+                    if page_num > 0:
+                        page_url = (
                             f"https://www.linkedin.com/jobs/search/?"
                             f"keywords={quote_plus(current_role)}&"
                             f"location={quote_plus(location)}&"
-                            f"f_TPR=r604800&"
-                            f"f_AL=true&"
-                            f"sortBy=DD&"
+                            f"{active_filter}&"
                             f"start={start_offset}"
                         )
-                        await self._page.goto(search_url_week, wait_until="domcontentloaded", timeout=50000)
-                        await asyncio.sleep(3.0)
-
-                        card_count = await self._page.evaluate("""
-                            () => document.querySelectorAll("li[data-occludable-job-id], div.job-card-container, div[data-job-id], li.jobs-search-results__list-item").length
-                        """)
-
-                        if card_count == 0:
-                            logger.info(f"ℹ️ 0 jobs in past week for '{current_role}', broadening to anytime...")
-                            search_url_anytime = (
-                                f"https://www.linkedin.com/jobs/search/?"
-                                f"keywords={quote_plus(current_role)}&"
-                                f"location={quote_plus(location)}&"
-                                f"f_AL=true&"
-                                f"sortBy=DD&"
-                                f"start={start_offset}"
-                            )
-                            await self._page.goto(search_url_anytime, wait_until="domcontentloaded", timeout=50000)
-                            await asyncio.sleep(3.0)
+                        await self._page.goto(page_url, wait_until="domcontentloaded", timeout=50000)
 
                     results, applied_on_page = await self.extract_and_apply_jobs(
                         target_applied=target_applied - applied_count,
@@ -1104,18 +1163,17 @@ class LinkedInBrowserAgent:
                     all_results.extend([r for r in results if r.get("status") in ("APPLIED", "APPLIED_EXTERNAL", "DRY_RUN_COMPLETED")])
                     role_applied += applied_on_page
                     applied_count += applied_on_page
+
+                    # If this page had 0 results or cards, we reached the end of available jobs for this role
+                    if not results or len(results) == 0:
+                        logger.info(f"🛑 Reached the end of available jobs for '{current_role}' at Page {page_num + 1}.")
+                        break
+
                     page_num += 1
 
-                    if not results:
-                        logger.info(f"🛑 No more jobs discovered on page {page_num} for '{current_role}'.")
-                        break
-
-                    if self.daily_limit_hit:
-                        break
-
-                except Exception as page_err:
-                    logger.warning(f"Error on role page '{current_role}': {page_err}")
-                    break
+            except Exception as page_err:
+                logger.warning(f"Error on role page '{current_role}': {page_err}")
+                continue
 
         logger.info(f"\n🏁 [LinkedIn Complete] Successfully submitted/recorded {applied_count}/{target_applied} jobs.")
         return all_results
