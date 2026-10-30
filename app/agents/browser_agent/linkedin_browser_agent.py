@@ -679,8 +679,8 @@ class LinkedInBrowserAgent:
 
     async def _wait_for_job_cards(self, max_wait_sec: float = 10.0) -> int:
         """
-        Polls for LinkedIn job cards to mount in the DOM and triggers container scrolling
-        to render virtualized/occluded items. Returns the number of discovered cards.
+        Polls for LinkedIn job cards to mount in the DOM across both Classic and 2026 Modern UI.
+        Returns the number of discovered cards.
         """
         start_time = time.time()
         discovered = 0
@@ -717,21 +717,29 @@ class LinkedInBrowserAgent:
 
                 card_info = await self._page.evaluate("""
                     () => {
-                        const listContainer = document.querySelector('.jobs-search-results-list') || 
-                                              document.querySelector('.scaffold-layout__list-container') ||
-                                              document.querySelector('ul.scaffold-layout__list-container');
-                        let count = 0;
-                        if (listContainer) {
-                            const items = listContainer.querySelectorAll(
-                                'li.jobs-search-results__list-item, li[data-occludable-job-id], li.scaffold-layout__list-item'
-                            );
-                            count = items.length;
+                        // 1. Classic selectors
+                        const classic = Array.from(document.querySelectorAll(
+                            'li.jobs-search-results__list-item, li[data-occludable-job-id], li.scaffold-layout__list-item, div.job-card-container, div[data-job-id]'
+                        ));
+                        if (classic.length > 0) {
+                            return { count: classic.length, noJobs: false };
                         }
-                        if (count === 0) {
-                            const cards = document.querySelectorAll(
-                                "li.jobs-search-results__list-item, div.job-card-container, div[data-job-id], a.job-card-list__title, div[data-view-name='job-card']"
-                            );
-                            count = cards ? cards.length : 0;
+
+                        // 2. Modern 2026 layout
+                        const allDivs = Array.from(document.querySelectorAll('div, ul'));
+                        let maxCards = 0;
+                        for (const d of allDivs) {
+                            if (d.children.length >= 4) {
+                                const valid = Array.from(d.children).filter(c => {
+                                    if (c.tagName === 'HR') return false;
+                                    const t = c.innerText || '';
+                                    const hasSignal = t.includes('ago') || t.includes('applicant') || t.includes('Easy Apply');
+                                    return hasSignal && t.length > 25 && t.length < 500;
+                                });
+                                if (valid.length > maxCards) {
+                                    maxCards = valid.length;
+                                }
+                            }
                         }
 
                         // Check for official "No jobs found" indicators
@@ -740,7 +748,7 @@ class LinkedInBrowserAgent:
                                             bodyText.includes('no exact matches found') ||
                                             bodyText.includes('0 results for');
 
-                        return { count: count, noJobs: noJobsFound };
+                        return { count: maxCards, noJobs: noJobsFound };
                     }
                 """)
                 discovered = card_info.get("count", 0)
@@ -767,7 +775,8 @@ class LinkedInBrowserAgent:
     ) -> tuple[list[dict], int]:
         """
         Iterate over job cards on the current page using dynamic browser querying (immune to DOM detachment).
-        Filters by experience, generates tailored resume, and applies via Easy Apply.
+        Supports both Classic LinkedIn and 2026 Modern LinkedIn layouts.
+        Filters by experience, generates tailored resume, and applies.
         """
         results = []
         applied_count = 0
@@ -811,43 +820,84 @@ class LinkedInBrowserAgent:
                 # 1. Scroll container and click the job card dynamically in the live DOM
                 click_info = await self._page.evaluate(f"""
                     (i) => {{
-                        const container = document.querySelector('.jobs-search-results-list') || 
-                                          document.querySelector('.scaffold-layout__list-container') || 
-                                          document.querySelector('ul.scaffold-layout__list-container') ||
-                                          window;
-                        if (container && container.scrollBy) {{
-                            container.scrollBy(0, 120);
-                        }}
-                        let cards = [];
-                        const listContainer = document.querySelector('.jobs-search-results-list') || 
-                                              document.querySelector('.scaffold-layout__list-container') || 
-                                              document.querySelector('ul.scaffold-layout__list-container');
-                        if (listContainer) {{
-                            cards = Array.from(listContainer.querySelectorAll(
-                                'li.jobs-search-results__list-item, li[data-occludable-job-id], li.scaffold-layout__list-item'
-                            ));
-                        }}
-                        if (!cards || cards.length === 0) {{
-                            cards = Array.from(document.querySelectorAll(
-                                'div.job-card-container, div[data-job-id], div[data-view-name="job-card"]'
-                            ));
-                        }}
-
-                        if (i < cards.length) {{
-                            cards[i].scrollIntoView({{ behavior: 'instant', block: 'center' }});
-                            cards[i].querySelectorAll('a').forEach(a => a.removeAttribute('target'));
-                            const link = cards[i].querySelector('a.job-card-list__title, a.job-card-container__link, a[href*="/jobs/view/"], a');
+                        // 1. Classic layout
+                        const classic = Array.from(document.querySelectorAll(
+                            'li.jobs-search-results__list-item, li[data-occludable-job-id], li.scaffold-layout__list-item, div.job-card-container, div[data-job-id]'
+                        ));
+                        if (classic.length > 0 && i < classic.length) {{
+                            const card = classic[i];
+                            card.scrollIntoView({{ behavior: 'instant', block: 'center' }});
+                            card.querySelectorAll('a').forEach(a => a.removeAttribute('target'));
+                            const link = card.querySelector('a.job-card-list__title, a.job-card-container__link, a[href*="/jobs/view/"], a');
                             if (link) {{
                                 link.removeAttribute('target');
                                 link.click();
                             }} else {{
-                                cards[i].click();
+                                card.click();
                             }}
-                            const cardTitle = cards[i].querySelector('a.job-card-list__title, .job-card-container__link, strong')?.innerText || '';
-                            const cardComp = cards[i].querySelector('.job-card-container__primary-description, .job-card-container__company-name, .artdeco-entity-lockup__subtitle')?.innerText || '';
-                            return {{ success: true, cardTitle: cardTitle.trim(), cardComp: cardComp.trim() }};
+                            const lines = (card.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean);
+                            let jId = card.getAttribute('data-job-id') || '';
+                            if (!jId && link) {{
+                                const m = link.href.match(/\\/jobs\\/view\\/(\\d+)/);
+                                if (m) jId = m[1];
+                            }}
+                            return {{
+                                success: true,
+                                type: 'classic',
+                                title: lines[0] || '',
+                                company: lines[1] || 'Company',
+                                location: lines[2] || 'India',
+                                jobId: jId
+                            }};
                         }}
-                        return {{ success: false, cardTitle: '', cardComp: '' }};
+
+                        // 2. Modern 2026 layout
+                        const allDivs = Array.from(document.querySelectorAll('div, ul'));
+                        let bestCards = [];
+                        for (const d of allDivs) {{
+                            if (d.children.length >= 4) {{
+                                const valid = Array.from(d.children).filter(c => {{
+                                    if (c.tagName === 'HR') return false;
+                                    const t = c.innerText || '';
+                                    const hasSignal = t.includes('ago') || t.includes('applicant') || t.includes('Easy Apply');
+                                    return hasSignal && t.length > 25 && t.length < 500;
+                                }});
+                                if (valid.length > bestCards.length) {{
+                                    bestCards = valid;
+                                }}
+                            }}
+                        }}
+
+                        if (bestCards.length > 0 && i < bestCards.length) {{
+                            const card = bestCards[i];
+                            card.scrollIntoView({{ behavior: 'instant', block: 'center' }});
+                            const clickable = card.querySelector('p, a, span') || card;
+                            clickable.click();
+
+                            const rawLines = (card.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean);
+                            const cleanLines = rawLines.filter(l => !l.toLowerCase().includes('verified job') && !l.includes('•') && l.length > 1);
+                            const cardTitle = cleanLines[0] || rawLines[0] || '';
+                            const cardComp = cleanLines[1] || 'Company';
+                            const cardLoc = cleanLines[2] || 'India';
+
+                            let jId = '';
+                            const linkWithJob = card.querySelector('a[href*="/jobs/view/"]');
+                            if (linkWithJob) {{
+                                const m = linkWithJob.href.match(/\\/jobs\\/view\\/(\\d+)/);
+                                if (m) jId = m[1];
+                            }}
+
+                            return {{
+                                success: true,
+                                type: 'modern',
+                                title: cardTitle,
+                                company: cardComp,
+                                location: cardLoc,
+                                jobId: jId
+                            }};
+                        }}
+
+                        return {{ success: false, type: 'none', title: '', company: '', location: '', jobId: '' }};
                     }}
                 """, idx)
 
@@ -864,26 +914,29 @@ class LinkedInBrowserAgent:
 
                 # 2. Extract title & company from details pane (with card fallback)
                 title_elem = await self._page.query_selector(
-                    ".job-details-jobs-unified-top-card__job-title, .jobs-unified-top-card__job-title, h1.t-24, h1, h2.topcard__title, .jobs-unified-top-card__content--two-pane h1"
+                    ".job-details-jobs-unified-top-card__job-title, .jobs-unified-top-card__job-title, h1.t-24, h1, h2.topcard__title, [data-testid='job-title']"
                 )
-                title = (await title_elem.inner_text()).strip() if title_elem else click_info.get("cardTitle", "")
-                if not title:
-                    title = click_info.get("cardTitle", "")
+                title = (await title_elem.inner_text()).strip() if title_elem else ""
+                if not title or len(title) < 2:
+                    title = click_info.get("title", "")
 
                 company_elem = await self._page.query_selector(
                     ".job-details-jobs-unified-top-card__company-name, .jobs-unified-top-card__company-name, .jobs-unified-top-card__subtitle-primary-grouping a, a.topcard__org-name-link"
                 )
-                company = (await company_elem.inner_text()).strip() if company_elem else click_info.get("cardComp", "Company")
-                if not company:
-                    company = click_info.get("cardComp", "Company")
+                company = (await company_elem.inner_text()).strip() if company_elem else ""
+                if not company or len(company) < 2:
+                    company = click_info.get("company", "Company")
 
                 # Deduplication check
-                job_id_match = re.search(r"currentJobId=(\d+)", self._page.url) or re.search(r"/jobs/view/(\d+)", self._page.url)
-                current_job_id = job_id_match.group(1) if job_id_match else ""
-                current_page_url = self._page.url
-                job_url = f"https://www.linkedin.com/jobs/view/{current_job_id}" if current_job_id else current_page_url
+                job_id = click_info.get("jobId")
+                if not job_id:
+                    job_id_match = re.search(r"currentJobId=(\d+)", self._page.url) or re.search(r"/jobs/view/(\d+)", self._page.url)
+                    job_id = job_id_match.group(1) if job_id_match else ""
 
-                session_key = current_job_id if current_job_id else f"{title.lower()}::{company.lower()}"
+                current_page_url = self._page.url
+                job_url = f"https://www.linkedin.com/jobs/view/{job_id}" if job_id else current_page_url
+
+                session_key = job_id if job_id else f"{title.lower()}::{company.lower()}"
                 if session_key in seen_keys:
                     logger.debug(f"⏭️ Skipping already inspected job in current session: '{title}' @ {company}")
                     continue
@@ -897,17 +950,24 @@ class LinkedInBrowserAgent:
 
                 # 3. Expand full JD by clicking "...more" button
                 try:
-                    expand_btn = await self._page.query_selector(
-                        "button.jobs-description__footer-button, button[aria-label*='more'], button[aria-label*='See more'], footer.artdeco-card__actions button, .show-more-less-html__button, button:has-text('See more'), button:has-text('...more')"
-                    )
-                    if expand_btn and await expand_btn.is_visible():
-                        await expand_btn.click(force=True)
-                        await asyncio.sleep(0.8)
+                    await self._page.evaluate("""
+                        () => {
+                            const btns = Array.from(document.querySelectorAll('button'));
+                            const moreBtn = btns.find(b => {
+                                const t = (b.innerText || '').toLowerCase();
+                                const aria = (b.getAttribute('aria-label') || '').toLowerCase();
+                                return t.includes('more') || t.includes('see more') || aria.includes('more');
+                            });
+                            if (moreBtn) moreBtn.click();
+                        }
+                    """)
+                    await asyncio.sleep(0.8)
                 except Exception:
                     pass
 
                 # 4. Extract full job description text
                 desc_selectors = [
+                    "[data-testid='expandable-text-box']",
                     "#job-details",
                     ".show-more-less-html__markup",
                     ".jobs-description__content",
@@ -965,14 +1025,24 @@ class LinkedInBrowserAgent:
                     JobTracker.record_job("linkedin", company, title, job_url=job_url, status="ALREADY_APPLIED")
                     continue
 
-                # 8. Detect Apply Button Type
-                apply_btn = await self._page.query_selector(
-                    ".jobs-apply-button--top-card button, button.jobs-apply-button, .jobs-unified-top-card button[aria-label*='Apply'], button:has-text('Easy Apply')"
-                )
-                if not apply_btn or not await apply_btn.is_visible():
-                    apply_btn = await self._page.query_selector("button:has-text('Apply')")
+                # 8. Detect Apply Button Type (Modern & Classic)
+                apply_info = await self._page.evaluate("""
+                    () => {
+                        const btns = Array.from(document.querySelectorAll('button'));
+                        const applyBtn = btns.find(b => {
+                            const t = (b.innerText || '').toLowerCase();
+                            const aria = (b.getAttribute('aria-label') || '').toLowerCase();
+                            return t.includes('apply') || aria.includes('apply');
+                        });
+                        if (!applyBtn) return { found: false, isEasyApply: false, text: '', aria: '' };
+                        const t = (applyBtn.innerText || '').trim();
+                        const aria = (applyBtn.getAttribute('aria-label') || '').trim();
+                        const isEasy = t.toLowerCase().includes('easy apply') || aria.toLowerCase().includes('easy apply');
+                        return { found: true, isEasyApply: isEasy, text: t, aria: aria };
+                    }
+                """)
 
-                if not apply_btn or not await apply_btn.is_visible():
+                if not apply_info.get("found"):
                     if await self._check_daily_limit_reached():
                         logger.warning("⛔ [LinkedIn Daily Limit Reached] Easy Apply blocked due to daily limit. Advancing to next portal!")
                         self.daily_limit_hit = True
@@ -982,16 +1052,25 @@ class LinkedInBrowserAgent:
                     results.append({"title": title, "company": company, "resume": tailored_pdf_path, "status": "NO_APPLY_BUTTON"})
                     continue
 
-                btn_text = ((await apply_btn.inner_text()) or "").strip()
-                btn_aria = ((await apply_btn.get_attribute("aria-label")) or "").strip()
-                btn_full = f"{btn_text} {btn_aria}".lower()
+                is_easy_apply = apply_info.get("isEasyApply", False)
+                btn_text = apply_info.get("text", "")
 
                 # Handle External Apply ("Apply on company website")
-                if "easy apply" not in btn_full:
+                if not is_easy_apply:
                     logger.info(f"🌐 Job has '{btn_text}' (External Apply). Recording external application...")
                     try:
                         pages_before = len(self._page.context.pages)
-                        await apply_btn.click(force=True)
+                        await self._page.evaluate("""
+                            () => {
+                                const btns = Array.from(document.querySelectorAll('button'));
+                                const applyBtn = btns.find(b => {
+                                    const t = (b.innerText || '').toLowerCase();
+                                    const aria = (b.getAttribute('aria-label') || '').toLowerCase();
+                                    return t.includes('apply') || aria.includes('apply');
+                                });
+                                if (applyBtn) applyBtn.click();
+                            }
+                        """)
                         await asyncio.sleep(2.0)
                         pages_after = self._page.context.pages
                         if len(pages_after) > pages_before:
@@ -1017,7 +1096,17 @@ class LinkedInBrowserAgent:
 
                 # Handle Easy Apply
                 logger.info("🎯 Clicking 'Easy Apply'...")
-                await apply_btn.click()
+                await self._page.evaluate("""
+                    () => {
+                        const btns = Array.from(document.querySelectorAll('button'));
+                        const applyBtn = btns.find(b => {
+                            const t = (b.innerText || '').toLowerCase();
+                            const aria = (b.getAttribute('aria-label') || '').toLowerCase();
+                            return t.includes('easy apply') || aria.includes('easy apply');
+                        });
+                        if (applyBtn) applyBtn.click();
+                    }
+                """)
                 await asyncio.sleep(2.0)
 
                 if await self._check_daily_limit_reached():
@@ -1071,7 +1160,7 @@ class LinkedInBrowserAgent:
         location: str = "India",
     ) -> List[Dict]:
         """
-        Executes multi-role sweep across target candidate roles on LinkedIn.
+        Executes multi-role sweep across target candidate roles on LinkedIn for entire India (geoId=102713980).
         Applies up to target_applied applications and returns summary.
         """
         applied_count = 0
@@ -1081,23 +1170,27 @@ class LinkedInBrowserAgent:
         target_roles = (cand.target_roles if cand and cand.target_roles else None) or getattr(settings, "CANDIDATE_TARGET_ROLES", None) or DEFAULT_TARGET_ROLES
         cand_exp = cand.experience_years if cand else getattr(settings, "CANDIDATE_EXPERIENCE_YEARS", "0-2 yrs")
         cand_name = cand.name if cand else getattr(settings, "CANDIDATE_NAME", "Candidate")
-        location = location or (cand.location if cand else "India")
+
+        # Canonical India Geographic ID in LinkedIn to prevent defaulting to localized city (e.g. Chennai)
+        search_location = "India"
+        geo_id = "102713980"
 
         logger.info("\n" + "=" * 65)
         logger.info(f"🔵 [LINKEDIN BROWSER AGENT] Starting run for {cand_name} (Target: {target_applied} applications, {cand_exp})")
-        logger.info("   🎯 Filters: Past 24h (f_TPR=r86400), Easy Apply (f_AL=true), <10 Applicants (f_EA=true)")
+        logger.info(f"   📍 Location: {search_location} (All-India geoId={geo_id})")
+        logger.info("   🎯 Filters: Past 24h (f_TPR=r86400), <10 Applicants (f_EA=true), Most Recent (sortBy=DD)")
         logger.info("=" * 65)
 
         # Filter progression tiers:
-        # Tier 1: 24h + Easy Apply + Under 10 applicants + Sort by DD
-        # Tier 2: Past week (r604800) + Easy Apply + Under 10 applicants + Sort by DD
-        # Tier 3: Past week (r604800) + Easy Apply + Sort by DD
-        # Tier 4: Anytime + Easy Apply + Sort by DD
+        # Tier 1: Past 24h & <10 Applicants (f_TPR=r86400 & f_EA=true) - matches user requirement
+        # Tier 2: Past Week & <10 Applicants (f_TPR=r604800 & f_EA=true)
+        # Tier 3: Past 24h All Applicants (f_TPR=r86400)
+        # Tier 4: Past Week All Applicants (f_TPR=r604800)
         filter_tiers = [
-            ("Past 24h & <10 Applicants", "f_TPR=r86400&f_AL=true&f_EA=true&sortBy=DD"),
-            ("Past Week & <10 Applicants", "f_TPR=r604800&f_AL=true&f_EA=true&sortBy=DD"),
-            ("Past Week & Easy Apply", "f_TPR=r604800&f_AL=true&sortBy=DD"),
-            ("Anytime & Easy Apply", "f_AL=true&sortBy=DD"),
+            ("Past 24h & <10 Applicants", "f_TPR=r86400&f_EA=true&sortBy=DD"),
+            ("Past Week & <10 Applicants", "f_TPR=r604800&f_EA=true&sortBy=DD"),
+            ("Past 24h (All Applicants)", "f_TPR=r86400&sortBy=DD"),
+            ("Past Week (All Applicants)", "f_TPR=r604800&sortBy=DD"),
         ]
 
         for role_idx, current_role in enumerate(target_roles, 1):
@@ -1108,7 +1201,7 @@ class LinkedInBrowserAgent:
                 logger.warning("⛔ [LinkedIn Daily Limit Active] Halting role sweeps.")
                 break
 
-            logger.info(f"\n{'#'*65}\n🎯 [ROLE {role_idx}/{len(target_roles)}] Searching LinkedIn: '{current_role}' ({location}) [Target: {target_applied}]\n{'#'*65}")
+            logger.info(f"\n{'#'*65}\n🎯 [ROLE {role_idx}/{len(target_roles)}] Searching LinkedIn: '{current_role}' ({search_location}) [Target: {target_applied}]\n{'#'*65}")
 
             active_filter = None
             card_count = 0
@@ -1117,7 +1210,8 @@ class LinkedInBrowserAgent:
                 test_url = (
                     f"https://www.linkedin.com/jobs/search/?"
                     f"keywords={quote_plus(current_role)}&"
-                    f"location={quote_plus(location)}&"
+                    f"location={quote_plus(search_location)}&"
+                    f"geoId={geo_id}&"
                     f"{filter_params}&"
                     f"start=0"
                 )
@@ -1135,7 +1229,7 @@ class LinkedInBrowserAgent:
                     logger.info(f"ℹ️ 0 jobs under [{tier_name}] for '{current_role}', checking next tier...")
 
             if not active_filter or card_count == 0:
-                logger.info(f"🛑 No Easy Apply jobs found on LinkedIn for '{current_role}' at any timeframe/filter. Moving to next role...")
+                logger.info(f"🛑 No jobs found on LinkedIn for '{current_role}' at any timeframe/filter. Moving to next role...")
                 continue
 
             # Paginate through pages (Page 1, 2, 3...) until target reached
@@ -1154,7 +1248,8 @@ class LinkedInBrowserAgent:
                     page_url = (
                         f"https://www.linkedin.com/jobs/search/?"
                         f"keywords={quote_plus(current_role)}&"
-                        f"location={quote_plus(location)}&"
+                        f"location={quote_plus(search_location)}&"
+                        f"geoId={geo_id}&"
                         f"{active_filter}&"
                         f"start={start_offset}"
                     )
