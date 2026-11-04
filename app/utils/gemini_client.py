@@ -31,16 +31,25 @@ logger = logging.getLogger(__name__)
 
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 GEMINI_FALLBACK_MODELS = [
-    "gemini-2.5-flash",
-    "gemini-flash-latest",
     "gemini-flash-lite-latest",
-    "gemini-3.5-flash",
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-lite",
+    "gemini-1.5-flash",
+    "gemini-flash-latest",
 ]
 
 
 
 class GeminiClient:
-    """Client for Google Gemini REST API with automated multi-key, multi-model, and multi-provider failover."""
+    """Client for Google Gemini REST API with automated multi-key, multi-model, sliding-window rate limiting & instant failover."""
+
+    # Shared class-level state for global rate limiting and model cooldowns across all instances
+    _shared_key_cooldowns: dict[str, float] = {}  # key -> cooldown expiry timestamp
+    _shared_model_cooldowns: dict[tuple[str, str], float] = {}  # (key, model) -> cooldown expiry timestamp
+    _request_timestamps: list[float] = []  # sliding window of request timestamps
+    _last_request_time: float = 0.0
+    _min_request_interval: float = 4.5  # seconds between consecutive calls (safe <= 13 RPM)
+    _max_requests_per_minute: int = 12  # safe maximum requests in any rolling 60s window
 
     def __init__(self, api_key: Optional[str] = None, model: Optional[str] = None):
         # Collect all configured Gemini API keys
@@ -64,10 +73,6 @@ class GeminiClient:
                 self.api_keys.append(k_env.strip())
 
         self.current_key_idx = 0
-        self.key_cooldowns: dict[str, float] = {}  # key -> cooldown expiry timestamp
-        self._last_request_time: float = 0.0
-        self._min_request_interval: float = 4.0  # seconds between calls (enforces safe <= 15 RPM)
-
         self.model = model or GEMINI_MODEL or "gemini-3.6-flash"
         verify_ssl = False if sys.platform == "win32" else True
         self._http_client = httpx.Client(verify=verify_ssl, timeout=35.0)
@@ -76,14 +81,48 @@ class GeminiClient:
     def is_configured(self) -> bool:
         return len(self.api_keys) > 0
 
-    def _throttle(self):
-        """Enforce spacing between consecutive Gemini requests to stay safely below 15 RPM."""
+    @classmethod
+    def _throttle(cls):
+        """Enforce strict spacing and rolling 60s sliding window to proactively avoid 429 Too Many Requests."""
         now = time.time()
-        elapsed = now - self._last_request_time
-        if elapsed < self._min_request_interval:
-            sleep_time = self._min_request_interval - elapsed
+
+        # 1. Enforce minimum interval between consecutive requests
+        elapsed = now - cls._last_request_time
+        if elapsed < cls._min_request_interval:
+            sleep_time = cls._min_request_interval - elapsed
             time.sleep(sleep_time)
-        self._last_request_time = time.time()
+            now = time.time()
+
+        # 2. Sliding window check: max N requests in rolling 60 seconds
+        cls._request_timestamps = [t for t in cls._request_timestamps if now - t < 60.0]
+        if len(cls._request_timestamps) >= cls._max_requests_per_minute:
+            oldest = cls._request_timestamps[0]
+            wait_time = max(1.0, 60.0 - (now - oldest) + 0.5)
+            logger.info(
+                f"⏳ [Gemini Rate Limiter] Pacing request ({len(cls._request_timestamps)}/{cls._max_requests_per_minute} in 60s). "
+                f"Pausing {wait_time:.1f}s to preserve quota..."
+            )
+            time.sleep(wait_time)
+            now = time.time()
+
+        cls._request_timestamps.append(now)
+        cls._last_request_time = now
+
+    @classmethod
+    def _mark_model_rate_limited(cls, key: str, model_name: str, cooldown_seconds: float = 180.0):
+        """Mark a specific model on an API key as rate-limited so subsequent calls skip it instantly."""
+        key_hint = key[:6] + "..." if len(key) > 8 else "key"
+        cls._shared_model_cooldowns[(key, model_name)] = time.time() + cooldown_seconds
+        logger.warning(
+            f"⏳ [Gemini:{model_name}] Placed on cooldown for {cooldown_seconds:.0f}s ({key_hint}). "
+            f"Instantly failing over to fast fallback model..."
+        )
+
+    @classmethod
+    def _is_model_in_cooldown(cls, key: str, model_name: str) -> bool:
+        """Check if a model on a given key is currently in cooldown."""
+        cooldown_until = cls._shared_model_cooldowns.get((key, model_name), 0)
+        return time.time() < cooldown_until
 
     def _get_active_api_key(self) -> Optional[str]:
         """Return the next available Gemini API key not currently in cooldown."""
@@ -93,7 +132,7 @@ class GeminiClient:
         now = time.time()
         for _ in range(len(self.api_keys)):
             key = self.api_keys[self.current_key_idx % len(self.api_keys)]
-            cooldown_until = self.key_cooldowns.get(key, 0)
+            cooldown_until = self._shared_key_cooldowns.get(key, 0)
             if now >= cooldown_until:
                 return key
             self.current_key_idx += 1
@@ -101,9 +140,9 @@ class GeminiClient:
         # If all in cooldown, return least recently cooled key
         return self.api_keys[self.current_key_idx % len(self.api_keys)]
 
-    def _mark_key_rate_limited(self, key: str, cooldown_seconds: float = 60.0):
-        """Mark a key as rate limited so requests rotate to alternate keys/agents."""
-        self.key_cooldowns[key] = time.time() + cooldown_seconds
+    def _mark_key_rate_limited(self, key: str, cooldown_seconds: float = 300.0):
+        """Mark an API key as rate limited so requests rotate to alternate keys."""
+        self._shared_key_cooldowns[key] = time.time() + cooldown_seconds
         self.current_key_idx = (self.current_key_idx + 1) % max(1, len(self.api_keys))
 
     def _call_openai_fallback(
@@ -133,25 +172,32 @@ class GeminiClient:
         model_override: Optional[str] = None,
     ) -> Optional[str]:
         """
-        Generate content using Gemini with automatic multi-key rotation, model fallback & provider failover.
+        Generate content using Gemini with sliding-window pacing, model cooldowns & 0-delay fallback.
         """
         if not self.is_configured:
             return self._call_openai_fallback(prompt, system_instruction, json_mode) or self._call_claude_fallback(prompt, system_instruction)
 
-        # Build list of candidate models
         primary_model = model_override or self.model
         if primary_model.startswith("models/"):
             primary_model = primary_model.replace("models/", "")
 
-        candidate_models = [primary_model] + [m for m in GEMINI_FALLBACK_MODELS if m != primary_model]
+        candidate_models = []
+        if primary_model not in candidate_models:
+            candidate_models.append(primary_model)
+        for m in GEMINI_FALLBACK_MODELS:
+            if m not in candidate_models:
+                candidate_models.append(m)
 
-        # Try across available API keys and models
         for _ in range(max(1, len(self.api_keys))):
             current_key = self._get_active_api_key()
             if not current_key:
                 break
 
             for model_name in candidate_models:
+                # Fast check: skip models currently on rate-limit cooldown
+                if self._is_model_in_cooldown(current_key, model_name):
+                    continue
+
                 url = f"{GEMINI_BASE_URL}/{model_name}:generateContent?key={current_key}"
 
                 payload: dict[str, Any] = {
@@ -168,56 +214,45 @@ class GeminiClient:
                 if json_mode:
                     payload["generationConfig"]["responseMimeType"] = "application/json"
 
-                # Retry up to 3 attempts on the SAME model before rotating
-                max_model_retries = 3
-                for attempt in range(1, max_model_retries + 1):
-                    try:
-                        self._throttle()
-                        response = self._http_client.post(url, json=payload)
-                        if response.status_code == 200:
-                            data = response.json()
-                            candidates = data.get("candidates", [])
-                            if candidates:
-                                content_parts = candidates[0].get("content", {}).get("parts", [])
-                                if content_parts:
-                                    return "".join(part.get("text", "") for part in content_parts).strip()
+                try:
+                    self._throttle()
+                    response = self._http_client.post(url, json=payload)
+                    if response.status_code == 200:
+                        data = response.json()
+                        candidates = data.get("candidates", [])
+                        if candidates:
+                            content_parts = candidates[0].get("content", {}).get("parts", [])
+                            if content_parts:
+                                return "".join(part.get("text", "") for part in content_parts).strip()
 
-                        if response.status_code == 429:
-                            key_hint = current_key[:6] + "..." if len(current_key) > 8 else "key"
-                            resp_body = response.text.lower()
+                    elif response.status_code == 429:
+                        key_hint = current_key[:6] + "..." if len(current_key) > 8 else "key"
+                        resp_body = response.text.lower()
 
-                            # If daily quota is permanently exhausted, break to next model/key
-                            if "daily" in resp_body and ("quota" in resp_body or "resource_exhausted" in resp_body):
-                                logger.warning(f"⛔ [Gemini:{model_name}] Daily quota reached on {key_hint}. Rotating key/model...")
-                                self._mark_key_rate_limited(current_key, cooldown_seconds=300.0)
-                                break
-
-                            # Standard per-minute rate limit: pause 25 seconds per user instruction
-                            backoff = 25.0
-                            logger.warning(
-                                f"⏳ [Gemini:{model_name}] 429 Rate Limit on {key_hint} (Attempt {attempt}/{max_model_retries}). "
-                                f"Pausing automation for {backoff:.0f}s to reset quota window..."
-                            )
-                            time.sleep(backoff)
-                            self._last_request_time = time.time()
-                            continue
-
-                        if response.status_code in (500, 503):
-                            backoff = attempt * 3
-                            logger.warning(f"⚠️ [Gemini:{model_name}] Server busy ({response.status_code}). Retrying in {backoff}s...")
-                            time.sleep(backoff)
-                            continue
-
-                        if response.status_code == 404:
-                            # Model not found on this API tier, switch to next candidate model
+                        if "daily" in resp_body and ("quota" in resp_body or "resource_exhausted" in resp_body):
+                            logger.warning(f"⛔ [Gemini:{model_name}] Daily quota reached on {key_hint}. Rotating key...")
+                            self._mark_key_rate_limited(current_key, cooldown_seconds=600.0)
                             break
 
-                    except Exception as e:
-                        logger.warning(f"⚠️ [Gemini:{model_name}] Connection note: {e}. Retrying in 3s...")
-                        time.sleep(3.0)
+                        # Place this model on cooldown and immediately failover to next model
+                        self._mark_model_rate_limited(current_key, model_name, cooldown_seconds=180.0)
                         continue
 
-        # Alternate models (OpenAI/Claude) disabled per user instruction
+                    elif response.status_code in (500, 503):
+                        logger.warning(f"⚠️ [Gemini:{model_name}] Server busy ({response.status_code}). Failing over to next fallback...")
+                        self._mark_model_rate_limited(current_key, model_name, cooldown_seconds=45.0)
+                        continue
+
+                    elif response.status_code == 404:
+                        # Model not supported on this endpoint tier: permanently cooldown
+                        self._mark_model_rate_limited(current_key, model_name, cooldown_seconds=86400.0)
+                        continue
+
+                except Exception as e:
+                    logger.warning(f"⚠️ [Gemini:{model_name}] Connection note: {e}. Trying next model...")
+                    self._mark_model_rate_limited(current_key, model_name, cooldown_seconds=30.0)
+                    continue
+
         logger.warning("⛔ [Gemini Quota] Gemini requests exhausted. Returning fallback template directly.")
         return None
 
@@ -248,13 +283,16 @@ class GeminiClient:
                 {"text": prompt},
             ]
 
-            candidate_models = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-3.6-flash", "gemini-1.5-pro"]
+            candidate_models = ["gemini-2.0-flash", "gemini-flash-lite-latest", "gemini-1.5-flash", "gemini-3.6-flash"]
             for _ in range(max(1, len(self.api_keys))):
                 current_key = self._get_active_api_key()
                 if not current_key:
                     break
 
                 for model_name in candidate_models:
+                    if self._is_model_in_cooldown(current_key, model_name):
+                        continue
+
                     url = f"{GEMINI_BASE_URL}/{model_name}:generateContent?key={current_key}"
                     payload: dict[str, Any] = {
                         "contents": [{"role": "user", "parts": parts}],
@@ -268,27 +306,29 @@ class GeminiClient:
                     if json_mode:
                         payload["generationConfig"]["responseMimeType"] = "application/json"
 
-                    max_vision_retries = 3
-                    for attempt in range(1, max_vision_retries + 1):
-                        try:
-                            self._throttle()
-                            response = self._http_client.post(url, json=payload, timeout=40.0)
-                            if response.status_code == 200:
-                                data = response.json()
-                                candidates = data.get("candidates", [])
-                                if candidates:
-                                    c_parts = candidates[0].get("content", {}).get("parts", [])
-                                    if c_parts:
-                                        return "".join(p.get("text", "") for p in c_parts).strip()
-                            elif response.status_code == 429:
-                                backoff = 25.0
-                                logger.info(f"⏳ [Gemini-Vision:{model_name}] 429 Rate Limit (Attempt {attempt}/{max_vision_retries}). Pausing {backoff:.0f}s...")
-                                time.sleep(backoff)
-                                self._last_request_time = time.time()
-                                continue
-                        except Exception:
-                            time.sleep(3.0)
+                    try:
+                        self._throttle()
+                        response = self._http_client.post(url, json=payload, timeout=40.0)
+                        if response.status_code == 200:
+                            data = response.json()
+                            candidates = data.get("candidates", [])
+                            if candidates:
+                                c_parts = candidates[0].get("content", {}).get("parts", [])
+                                if c_parts:
+                                    return "".join(p.get("text", "") for p in c_parts).strip()
+                        elif response.status_code == 429:
+                            self._mark_model_rate_limited(current_key, model_name, cooldown_seconds=180.0)
                             continue
+                        elif response.status_code in (500, 503):
+                            self._mark_model_rate_limited(current_key, model_name, cooldown_seconds=45.0)
+                            continue
+                        elif response.status_code == 404:
+                            self._mark_model_rate_limited(current_key, model_name, cooldown_seconds=86400.0)
+                            continue
+                    except Exception as e:
+                        logger.warning(f"Vision call exception on {model_name}: {e}")
+                        self._mark_model_rate_limited(current_key, model_name, cooldown_seconds=30.0)
+                        continue
         except Exception as e:
             logger.warning(f"Error in generate_vision_content: {e}")
 
