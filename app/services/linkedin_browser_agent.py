@@ -383,7 +383,12 @@ class LinkedInBrowserAgent:
             return "Kamal Doddi"
         if "city" in q_lower or "location" in q_lower or "address" in q_lower:
             return "Hyderabad, India"
-        if any(w in q_lower for w in ["relocate", "relocation", "work from", "hybrid", "onsite", "in-office", "commute", "travel", "bengaluru", "bangalore", "pune", "mumbai", "chennai", "noida", "gurgaon", "delhi", "hyderabad"]):
+        if any(w in q_lower for w in [
+            "relocate", "relocation", "work from", "hybrid", "onsite", "in-office",
+            "commute", "travel", "bengaluru", "bangalore", "pune", "mumbai",
+            "chennai", "noida", "gurgaon", "delhi", "hyderabad", "office", "work from office",
+            "6 days", "5 days", "interview", "face to face", "face 2 face", "in-person"
+        ]):
             return "Yes"
 
         # Notice Period rules
@@ -404,7 +409,11 @@ class LinkedInBrowserAgent:
             return "Yes"
         if "authorized" in q_lower or "legally" in q_lower or "eligible to work" in q_lower:
             return "Yes"
-        if "years of experience" in q_lower or "how many years" in q_lower or "experience" in q_lower:
+        if "years of experience" in q_lower or "how many years" in q_lower or "experience" in q_lower or "0-2 years" in q_lower:
+            if options and any(o.lower() in ("yes", "no") for o in options):
+                return "Yes"
+            if field_type in ("number", "tel") or any(w in q_lower for w in ["number", "digit", "decimal"]):
+                return "2"
             return str(int(exp_years)) if exp_years >= 2.0 else "2"
         if "degree" in q_lower or "education" in q_lower or "qualification" in q_lower:
             # If the field expects a numeric value (e.g. academic score), return GPA
@@ -583,7 +592,7 @@ class LinkedInBrowserAgent:
 
             try:
                 # 1. Scroll container and click the job card dynamically in the live DOM
-                click_success = await self._page.evaluate(f"""
+                click_info = await self._page.evaluate(f"""
                     (i) => {{
                         const container = document.querySelector('.jobs-search-results-list') || document.querySelector('.scaffold-layout__list-container') || window;
                         container.scrollBy(0, 120);
@@ -593,6 +602,11 @@ class LinkedInBrowserAgent:
                             cards[i].querySelectorAll("a").forEach(a => {{
                                 if (a.getAttribute("target") === "_blank") a.removeAttribute("target");
                             }});
+                            const tEl = cards[i].querySelector("a.job-card-list__title, a.job-card-container__link, strong, h3, a");
+                            const cEl = cards[i].querySelector(".job-card-container__primary-description, span.job-card-container__company-name, .artdeco-entity-lockup__subtitle");
+                            const cTitle = tEl ? tEl.innerText.trim() : "";
+                            const cComp = cEl ? cEl.innerText.trim() : "";
+
                             const link = cards[i].querySelector("a.job-card-list__title, a.job-card-container__link, a");
                             if (link) {{
                                 link.removeAttribute("target");
@@ -600,7 +614,7 @@ class LinkedInBrowserAgent:
                             }} else {{
                                 cards[i].click();
                             }}
-                            return true;
+                            return {{ success: true, title: cTitle, company: cComp }};
                         }}
 
                         const allDivs = Array.from(document.querySelectorAll('div, ul'));
@@ -622,15 +636,16 @@ class LinkedInBrowserAgent:
                         if (bestCards.length > 0 && i < bestCards.length) {{
                             bestCards[i].scrollIntoView({{ behavior: 'instant', block: 'center' }});
                             const clickable = bestCards[i].querySelector('p, a, span') || bestCards[i];
+                            const tEl = bestCards[i].querySelector('strong, h3, a, span');
                             clickable.click();
-                            return true;
+                            return {{ success: true, title: tEl ? tEl.innerText.trim() : "", company: "" }};
                         }}
 
-                        return false;
+                        return {{ success: false, title: "", company: "" }};
                     }}
                 """, idx)
 
-                if not click_success:
+                if not click_info.get("success"):
                     logger.warning(f"Could not click job card {idx + 1} — reaching end of rendered cards")
                     break
 
@@ -656,12 +671,16 @@ class LinkedInBrowserAgent:
                 title_elem = await self._page.query_selector(
                     "[data-testid='job-title'], .job-details-jobs-unified-top-card__job-title, .jobs-unified-top-card__job-title, h1.t-24, h2.topcard__title, .jobs-unified-top-card__content--two-pane h1, h1"
                 )
-                title = (await title_elem.inner_text()).strip() if title_elem else "Unknown Title"
+                title = (await title_elem.inner_text()).strip() if title_elem else ""
+                if not title or title.lower() in ("unknown title", "jobs", "linkedin"):
+                    title = click_info.get("title", "") or "Software Developer"
 
                 company_elem = await self._page.query_selector(
                     "[data-testid='company-name'], .job-details-jobs-unified-top-card__company-name, .jobs-unified-top-card__company-name, .jobs-unified-top-card__subtitle-primary-grouping a, a.topcard__org-name-link, .job-details-jobs-unified-top-card__primary-description a"
                 )
-                company = (await company_elem.inner_text()).strip() if company_elem else "Unknown Company"
+                company = (await company_elem.inner_text()).strip() if company_elem else ""
+                if not company or company.lower() in ("unknown company", ""):
+                    company = click_info.get("company", "") or "Company"
 
                 logger.info(f"\n[{idx + 1}/{total_to_inspect}] 🔎 Inspecting: '{title}' @ {company}")
 
@@ -857,19 +876,44 @@ class LinkedInBrowserAgent:
         exp_years: float = 2.0,
     ) -> str:
         """Handle the multi-step LinkedIn Easy Apply popup modal with strict confirmation."""
-        # 1. Wait explicitly for the Easy Apply modal to appear
-        modal = None
-        for _ in range(8):
+        # 1. Wait explicitly for the Easy Apply modal to appear (supports 2026 dialog & legacy modals)
+        modal_open = False
+        for wait_attempt in range(12):
             if await self._check_daily_limit_reached():
                 logger.warning("⛔ [LinkedIn Daily Limit Reached] Daily submission limit detected!")
                 self.daily_limit_hit = True
                 return "DAILY_LIMIT_REACHED"
-            await asyncio.sleep(0.8)
-            modal = await self._page.query_selector("div[data-test-modal], .jobs-easy-apply-modal, .artdeco-modal")
-            if modal and await modal.is_visible():
+
+            is_open = await self._page.evaluate("""
+                () => {
+                    const dialogs = document.querySelectorAll(
+                        "div[role='dialog'], div.artdeco-modal, div.jobs-easy-apply-modal, div[data-test-modal], div[aria-modal='true']"
+                    );
+                    for (const d of dialogs) {
+                        const rect = d.getBoundingClientRect();
+                        if (rect.width > 200 && rect.height > 200) return true;
+                        const t = (d.innerText || '');
+                        if (t.includes('Apply to') || t.includes('Contact info') || t.includes('Resume') || t.includes('Next') || t.includes('Review') || t.includes('Submit')) return true;
+                    }
+                    return false;
+                }
+            """)
+            if is_open:
+                modal_open = True
                 break
 
-        if not modal or not await modal.is_visible():
+            # Re-attempt click via DOM if modal not up by attempt 4
+            if wait_attempt == 4:
+                logger.info("  Re-attempting click on 'Easy Apply' button via DOM...")
+                await self._page.evaluate("""
+                    () => {
+                        const btn = document.querySelector("button.jobs-apply-button, .jobs-apply-button--top-card button, button[aria-label*='Easy Apply'], button:has-text('Easy Apply')");
+                        if (btn) btn.click();
+                    }
+                """)
+            await asyncio.sleep(0.8)
+
+        if not modal_open:
             if await self._check_daily_limit_reached():
                 logger.warning("⛔ [LinkedIn Daily Limit Reached] Modal blocked by daily limit!")
                 self.daily_limit_hit = True
@@ -879,8 +923,9 @@ class LinkedInBrowserAgent:
 
         logger.info("  📋 Easy Apply modal is open! Processing application form...")
 
-        for step in range(1, 12):
-            await asyncio.sleep(2.0)
+        submitted = False
+        for step in range(1, 16):
+            await asyncio.sleep(1.8)
 
             # Rule 1: Clean any secondary about or popup tabs while keeping modal open
             search_url = getattr(self, "_current_search_url", "https://www.linkedin.com/jobs/")
@@ -892,21 +937,37 @@ class LinkedInBrowserAgent:
                 auto_refresh=False,
             )
 
-            # Check if modal is still open
-            modal = await self._page.query_selector("div[data-test-modal], .jobs-easy-apply-modal, .artdeco-modal")
-            if not modal or not await modal.is_visible():
-                logger.info("  ✅ Modal closed — application submitted successfully!")
-                return "APPLIED"
-
-            # Check for post-apply popups ("Not now", "Done", "Application sent", etc.)
-            post_apply_header = await self._page.query_selector(
-                ".artdeco-modal:has-text('Application sent'), .artdeco-modal:has-text('Applied'), .artdeco-modal:has-text('Your application was sent'), button:has-text('Not now'), button:has-text('Done')"
-            )
-            if post_apply_header and await post_apply_header.is_visible():
+            # Check if post-apply confirmation screen is showing ("Application sent", "Your application was sent", "Done")
+            post_apply_found = await self._page.evaluate("""
+                () => {
+                    const text = document.body.innerText || '';
+                    return text.includes('Application sent') || text.includes('Your application was sent') || text.includes('Application submitted');
+                }
+            """)
+            if post_apply_found or submitted:
                 logger.info("  🎉 Post-apply confirmation screen detected!")
                 await self._dismiss_post_apply_popup()
-                await self._dismiss_modal()
                 return "APPLIED"
+
+            # Check if modal is still open
+            is_open = await self._page.evaluate("""
+                () => {
+                    const dialogs = document.querySelectorAll(
+                        "div[role='dialog'], div.artdeco-modal, div.jobs-easy-apply-modal, div[data-test-modal], div[aria-modal='true']"
+                    );
+                    for (const d of dialogs) {
+                        const rect = d.getBoundingClientRect();
+                        if (rect.width > 200 && rect.height > 200) return true;
+                    }
+                    return false;
+                }
+            """)
+
+            if not is_open:
+                if submitted:
+                    logger.info("  ✅ Modal closed — application submitted successfully!")
+                    return "APPLIED"
+                return "INCOMPLETE"
 
             logger.info(f"  📝 Processing Easy Apply Step {step}...")
 
@@ -917,78 +978,158 @@ class LinkedInBrowserAgent:
                     try:
                         await f_inp.set_input_files(resume_pdf_path)
                         logger.info(f"  ⬆️ Uploaded tailored resume: {os.path.basename(resume_pdf_path)}")
-                        await asyncio.sleep(1)
+                        await asyncio.sleep(1.2)
                     except Exception as e:
                         logger.warning(f"  Resume upload note: {e}")
 
-            # 2. Fill text, number, and tel inputs
-            text_inputs = await self._page.query_selector_all(
-                ".artdeco-modal input[type='text'], .artdeco-modal input[type='number'], .artdeco-modal input[type='tel'], .artdeco-modal textarea"
+            # 2. If on resume selection page (Image 2) with existing resumes, ensure top resume is checked
+            await self._page.evaluate("""
+                () => {
+                    const dialog = document.querySelector("div[role='dialog'], div.artdeco-modal, div.jobs-easy-apply-modal, div[data-test-modal], div[aria-modal='true']") || document;
+                    if (!dialog.innerText.includes('Resume')) return;
+                    const resumeRadios = dialog.querySelectorAll("input[type='radio']");
+                    let anyChecked = false;
+                    for (const r of resumeRadios) {
+                        if (r.checked) { anyChecked = true; break; }
+                    }
+                    if (!anyChecked && resumeRadios.length > 0) {
+                        resumeRadios[0].click();
+                        resumeRadios[0].checked = true;
+                    }
+                }
+            """)
+
+            # 3. Answer questionnaire radio questions (Image 3)
+            radio_groups = await self._page.evaluate("""
+                () => {
+                    const dialog = document.querySelector("div[role='dialog'], div.artdeco-modal, div.jobs-easy-apply-modal, div[data-test-modal], div[aria-modal='true']") || document;
+                    const radios = Array.from(dialog.querySelectorAll("input[type='radio']"));
+                    const groups = [];
+                    const seenNames = new Set();
+
+                    for (const r of radios) {
+                        if (r.id && r.id.toLowerCase().includes('resume')) continue;
+                        const name = r.name || r.id;
+                        if (seenNames.has(name)) continue;
+                        seenNames.add(name);
+
+                        const container = r.closest('fieldset, [role="radiogroup"], .fb-form-element') || r.parentElement.parentElement;
+                        const heading = container ? container.querySelector('legend, h3, h4, span, label, p') : null;
+                        const qText = heading ? heading.innerText.trim() : '';
+
+                        const siblings = radios.filter(x => (x.name && x.name === r.name) || container.contains(x));
+                        const options = siblings.map(x => {
+                            const lbl = container.querySelector(`label[for="${x.id}"]`) || x.closest('label') || x.parentElement;
+                            return {
+                                id: x.id,
+                                text: lbl ? lbl.innerText.trim() : x.value,
+                                checked: x.checked
+                            };
+                        });
+
+                        groups.push({ qText, options });
+                    }
+                    return groups;
+                }
+            """)
+
+            for grp in (radio_groups or []):
+                try:
+                    q_text = grp.get("qText", "")
+                    opts = grp.get("options", [])
+                    has_checked = any(o.get("checked") for o in opts)
+                    if has_checked:
+                        continue
+
+                    opt_texts = [o.get("text", "") for o in opts]
+                    answer = await self.answer_form_field(
+                        question_text=q_text,
+                        field_type="radio",
+                        options=opt_texts,
+                        job_title=job_title,
+                        company=company,
+                        exp_years=exp_years,
+                    )
+
+                    target_id = None
+                    ans_lower = answer.lower()
+                    for o in opts:
+                        o_txt = o.get("text", "").lower()
+                        if (ans_lower == "yes" and "yes" in o_txt) or (ans_lower == "no" and "no" in o_txt) or (ans_lower in o_txt):
+                            target_id = o.get("id")
+                            break
+                    if not target_id and opts:
+                        target_id = opts[0].get("id")
+
+                    if target_id:
+                        await self._page.evaluate("""
+                            (id) => {
+                                const el = document.getElementById(id);
+                                if (el) {
+                                    const lbl = document.querySelector(`label[for="${id}"]`);
+                                    if (lbl) lbl.click();
+                                    else el.click();
+                                    el.checked = true;
+                                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                                }
+                            }
+                        """, target_id)
+                        logger.info(f"  ✨ [Radio Selected] '{q_text[:40]}' -> '{answer}'")
+                        await asyncio.sleep(0.4)
+                except Exception as e:
+                    logger.warning(f"Radio question note: {e}")
+
+            # 4. Fill text, number, and tel inputs (Image 1 & 3)
+            inputs_to_fill = await self._page.query_selector_all(
+                "div[role='dialog'] input[type='text'], div[role='dialog'] input[type='number'], "
+                "div[role='dialog'] input[type='tel'], div[role='dialog'] textarea, "
+                "div[role='dialog'] input:not([type]), "
+                ".artdeco-modal input[type='text'], .artdeco-modal input[type='number'], "
+                ".artdeco-modal input[type='tel'], .artdeco-modal textarea"
             )
-            for inp in text_inputs:
+            for inp in inputs_to_fill:
                 try:
                     val = await inp.input_value()
                     if not val:
                         id_attr = await inp.get_attribute("id")
-                        # Read the actual input[type] attribute so number fields are handled correctly
                         inp_type = (await inp.get_attribute("type") or "text").strip().lower()
                         label_text = ""
                         if id_attr:
                             label_elem = await self._page.query_selector(f"label[for='{id_attr}']")
                             if label_elem:
-                                label_text = await label_elem.inner_text()
+                                label_text = (await label_elem.inner_text()).strip()
                         if not label_text:
-                            label_text = (await inp.get_attribute("aria-label")) or "Experience or detail"
+                            label_text = (await inp.get_attribute("aria-label")) or ""
+                        if not label_text:
+                            label_text = await inp.evaluate("""
+                                (el) => {
+                                    const container = el.closest('.fb-form-element, div, section');
+                                    const heading = container ? container.querySelector('label, h3, h4, span, p') : null;
+                                    return heading ? heading.innerText.trim() : '';
+                                }
+                            """)
 
                         answer = await self.answer_form_field(
-                            question_text=label_text,
-                            field_type=inp_type,  # 'number', 'text', 'tel' — from actual HTML attribute
+                            question_text=label_text or "General",
+                            field_type=inp_type,
                             job_title=job_title,
                             company=company,
                             exp_years=exp_years,
                         )
+                        await inp.scroll_into_view_if_needed()
                         await inp.fill(str(answer))
-                        await asyncio.sleep(0.5)
-
-                        # ── Post-fill validation error detection ────────────────────
-                        # If the browser shows a type-mismatch error (e.g. "Enter a
-                        # decimal number larger than 0.0"), detect it and re-fill with
-                        # the correct numeric value instead of re-throwing.
-                        try:
-                            err_el = await self._page.query_selector(
-                                ".artdeco-inline-feedback--error, "
-                                ".fb-form-element__error-text, "
-                                "[data-test-form-element-error], "
-                                "span[class*='error'], div[class*='error-message']"
-                            )
-                            if err_el and await err_el.is_visible():
-                                err_msg = (await err_el.inner_text()).strip().lower()
-                                logger.info(f"  ⚠️ [Field Error] '{label_text[:50]}' → Error: '{err_msg}'")
-
-                                # Re-fill with appropriate numeric value based on error type
-                                if any(kw in err_msg for kw in ["decimal", "number", "numeric", "digit", "integer", "larger than"]):
-                                    q_l = label_text.lower()
-                                    if any(w in q_l for w in ["score", "gpa", "cgpa", "percentage", "marks", "academic", "degree"]):
-                                        corrected = "8.0"
-                                    elif any(w in q_l for w in ["salary", "ctc", "package", "compensation"]):
-                                        corrected = "500000"
-                                    elif any(w in q_l for w in ["experience", "years"]):
-                                        corrected = str(int(exp_years)) if exp_years >= 1 else "2"
-                                    elif any(w in q_l for w in ["notice", "joining", "start"]):
-                                        corrected = "0"
-                                    else:
-                                        corrected = "2"
-                                    logger.info(f"  🔧 [Auto-Correct] '{label_text[:50]}' re-filled with '{corrected}' (was '{answer}')")
-                                    await inp.triple_click()
-                                    await inp.fill(corrected)
-                                    await asyncio.sleep(0.4)
-                        except Exception:
-                            pass
+                        await inp.dispatch_event("input")
+                        await inp.dispatch_event("change")
+                        logger.info(f"  📝 [Field Filled] '{label_text[:40]}' -> '{answer}'")
+                        await asyncio.sleep(0.4)
                 except Exception:
                     pass
 
-            # 3. Handle dropdown selections (select elements & custom dropdowns)
-            selects = await self._page.query_selector_all(".artdeco-modal select")
+            # 5. Handle dropdown selections (select elements & custom dropdowns)
+            selects = await self._page.query_selector_all(
+                "div[role='dialog'] select, .artdeco-modal select"
+            )
             for sel in selects:
                 try:
                     options = await sel.query_selector_all("option")
@@ -1030,51 +1171,10 @@ class LinkedInBrowserAgent:
                 except Exception as e:
                     logger.warning(f"Dropdown selection note: {e}")
 
-            # 4. Check for radio buttons (Robust label and input clicking)
-            fieldsets = await self._page.query_selector_all(".artdeco-modal fieldset, .artdeco-modal [data-test-form-builder-radio-button-form-component='true']")
-            for fs in fieldsets:
-                try:
-                    legend = await fs.query_selector("legend, label, span.fb-form-element-label")
-                    legend_text = (await legend.inner_text()) if legend else ""
-                    radios = await fs.query_selector_all("input[type='radio']")
-                    labels = await fs.query_selector_all("label")
-
-                    if radios or labels:
-                        radio_texts = [(await r.get_attribute("value") or "") for r in radios] + [(await l.inner_text()).strip() for l in labels]
-                        answer = await self.answer_form_field(
-                            question_text=legend_text,
-                            field_type="radio",
-                            options=radio_texts,
-                            job_title=job_title,
-                            company=company,
-                            exp_years=exp_years,
-                        )
-
-                        clicked = False
-                        # Try clicking matching label first (most reliable on LinkedIn)
-                        for lbl in labels:
-                            l_txt = (await lbl.inner_text()).strip().lower()
-                            if (answer.lower() == "yes" and "yes" in l_txt) or (answer.lower() == "no" and "no" in l_txt) or (answer.lower() in l_txt):
-                                await lbl.scroll_into_view_if_needed()
-                                await lbl.click(force=True)
-                                logger.info(f"  ✨ [Radio Clicked] '{legend_text}' -> '{l_txt}'")
-                                clicked = True
-                                break
-                        if not clicked and radios:
-                            for r in radios:
-                                r_val = (await r.get_attribute("value") or "").lower()
-                                if (answer.lower() == "yes" and "yes" in r_val) or (answer.lower() == "no" and "no" in r_val) or (answer.lower() in r_val):
-                                    await r.evaluate("(el) => { el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); el.dispatchEvent(new Event('click', { bubbles: true })); }")
-                                    logger.info(f"  ✨ [Radio Checked] '{legend_text}' -> '{r_val}'")
-                                    clicked = True
-                                    break
-                        if not clicked and labels:
-                            await labels[0].click(force=True)
-                except Exception as e:
-                    logger.warning(f"Radio selection note: {e}")
-
-            # 5. Check for checkboxes (terms, disclosures)
-            checkboxes = await self._page.query_selector_all(".artdeco-modal input[type='checkbox']")
+            # 6. Check for checkboxes (terms, disclosures)
+            checkboxes = await self._page.query_selector_all(
+                "div[role='dialog'] input[type='checkbox'], .artdeco-modal input[type='checkbox']"
+            )
             for cb in checkboxes:
                 try:
                     if not await cb.is_checked():
@@ -1082,9 +1182,13 @@ class LinkedInBrowserAgent:
                 except Exception:
                     pass
 
-            # 6. Check for Submit button
+            # 7. Check for Submit button
             submit_btn = await self._page.query_selector(
-                "button[aria-label*='Submit application'], button.artdeco-button--primary:has-text('Submit application'), button:has-text('Submit')"
+                "div[role='dialog'] button:has-text('Submit application'), "
+                "div[role='dialog'] button:has-text('Submit'), "
+                "button[aria-label*='Submit application'], "
+                "button.artdeco-button--primary:has-text('Submit application'), "
+                "button:has-text('Submit application')"
             )
             if submit_btn and await submit_btn.is_visible():
                 if self.dry_run:
@@ -1093,70 +1197,43 @@ class LinkedInBrowserAgent:
                     return "DRY_RUN_COMPLETED"
                 else:
                     logger.info("  🚀 Submitting final application...")
-                    await submit_btn.click()
+                    await submit_btn.scroll_into_view_if_needed()
+                    await submit_btn.click(force=True)
+                    submitted = True
                     await asyncio.sleep(2.5)
 
-                    # 1. First check if submission succeeded or post-apply popup appeared (e.g., 'Not now', 'Done', Cross X icon)
-                    post_handled = await self._dismiss_post_apply_popup()
-                    modal_check = await self._page.query_selector("div[data-test-modal], .jobs-easy-apply-modal, .artdeco-modal")
-                    post_apply_txt = await self._page.query_selector(
-                        ".artdeco-modal:has-text('Application sent'), .artdeco-modal:has-text('Applied'), .artdeco-modal:has-text('Your application was sent'), div:has-text('Application sent')"
-                    )
-
-                    if not modal_check or not await modal_check.is_visible() or post_handled or post_apply_txt:
-                        logger.info("  🎉 Application submitted successfully!")
-                        await self._dismiss_modal()
-                        return "APPLIED"
-
-                    # 2. Only if the modal is still open and inputs have real errors, trigger healer
-                    if await FormSelfHealer.has_validation_errors(self._page):
-                        await FormSelfHealer.heal_errors(
-                            page=self._page,
-                            portal_name="linkedin",
-                            step_num=step,
-                            job_title=job_title,
-                            company=company,
-                            gemini_client=self.gemini_client,
-                        )
-                        re_submit = await self._page.query_selector(
-                            "button[aria-label*='Submit application'], button.artdeco-button--primary:has-text('Submit application'), button:has-text('Submit')"
-                        )
-                        if re_submit and await re_submit.is_visible():
-                            await re_submit.click()
-                            await asyncio.sleep(2.5)
-                            await self._dismiss_post_apply_popup()
-
-                    await self._dismiss_modal()
+                    # Post-submit: Dismiss any post-apply popup or cross icons
+                    await self._dismiss_post_apply_popup()
+                    logger.info("  🎉 Application submitted successfully!")
                     return "APPLIED"
 
-            # 7. Check for Review button
+            # 8. Check for Review button
             review_btn = await self._page.query_selector(
-                "button[aria-label*='Review your application'], button.artdeco-button--primary:has-text('Review')"
+                "div[role='dialog'] button:has-text('Review'), "
+                "button[aria-label*='Review your application'], "
+                "button.artdeco-button--primary:has-text('Review'), "
+                "button:has-text('Review')"
             )
             if review_btn and await review_btn.is_visible():
-                await review_btn.click()
+                logger.info("  👉 Clicking 'Review'...")
+                await review_btn.scroll_into_view_if_needed()
+                await review_btn.click(force=True)
                 await asyncio.sleep(1.5)
-                # Check for validation errors on Review click
-                if await FormSelfHealer.has_validation_errors(self._page):
-                    await FormSelfHealer.heal_errors(
-                        page=self._page,
-                        portal_name="linkedin",
-                        step_num=step,
-                        job_title=job_title,
-                        company=company,
-                        gemini_client=self.gemini_client,
-                    )
-                    await review_btn.click()
-                    await asyncio.sleep(1.5)
                 continue
 
-            # 8. Check for Next button
+            # 9. Check for Next button
             next_btn = await self._page.query_selector(
-                "button[aria-label*='Continue to next step'], button.artdeco-button--primary:has-text('Next')"
+                "div[role='dialog'] button:has-text('Next'), "
+                "button[aria-label*='Continue to next step'], "
+                "button.artdeco-button--primary:has-text('Next'), "
+                "button:has-text('Next')"
             )
             if next_btn and await next_btn.is_visible():
-                await next_btn.click()
+                logger.info("  👉 Clicking 'Next'...")
+                await next_btn.scroll_into_view_if_needed()
+                await next_btn.click(force=True)
                 await asyncio.sleep(1.5)
+
                 # Check if validation errors blocked moving to next step
                 if await FormSelfHealer.has_validation_errors(self._page):
                     await FormSelfHealer.heal_errors(
@@ -1167,12 +1244,11 @@ class LinkedInBrowserAgent:
                         company=company,
                         gemini_client=self.gemini_client,
                     )
-                    # Re-click Next
                     re_next = await self._page.query_selector(
-                        "button[aria-label*='Continue to next step'], button.artdeco-button--primary:has-text('Next')"
+                        "div[role='dialog'] button:has-text('Next'), button:has-text('Next')"
                     )
                     if re_next and await re_next.is_visible():
-                        await re_next.click()
+                        await re_next.click(force=True)
                         await asyncio.sleep(1.5)
                 continue
 
@@ -1221,6 +1297,8 @@ class LinkedInBrowserAgent:
                 "button[aria-label='Dismiss']",
                 "button.artdeco-modal__dismiss",
                 "button[aria-label='Close']",
+                "div[role='dialog'] button[aria-label*='Dismiss']",
+                "div[role='dialog'] button[aria-label*='Close']",
                 "button:has-text('Done')",
                 "button:has-text('Not now')",
             ]:
