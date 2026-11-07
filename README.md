@@ -1,17 +1,28 @@
-# 🤖 AI Job Agent (Autonomous 24/7 Career Automation)
+# 🤖 AI Job Agent (Resume Tailoring & Application Workflow Automation)
 
-> **Autonomous AI-powered multi-candidate job search, auto-apply, and outreach platform** — orchestrated across 3 execution phases: real-time LinkedIn recruiter post scanning & cold email outreach, multi-board browser auto-apply on live Chrome via CDP (LinkedIn Easy Apply, Y Combinator, Hirist, Cutshort), and spreadsheet-driven global career site crawler. Powered by **Google Gemini** with intelligent sliding-window rate limiting, zero-delay 429 model failover, and ATS-tailored resume generation.
+> **Intelligent AI-powered career assistant and application workflow automation platform** — designed to streamline the modern job search through precision candidate-job matching, automated ATS-compliant PDF resume tailoring with **Google Gemini**, verified recruiter outreach, and browser-assisted application workflow automation on live Chrome via CDP.
+
+---
+
+## ⚖️ Platform Compliance, Ethical Use & Terms of Service
+
+> [!IMPORTANT]
+> **Personal Workflow Tooling & Educational Automation Only**
+> - **Workflow Automation, Not a Client Service**: This repository is developed and maintained strictly as an open-source personal productivity tool, candidate-job matching engine, and application workflow assistant. It is **never** offered, licensed, or sold as a commercial "LinkedIn auto-apply service" for clients or third parties.
+> - **Platform Terms of Service Compliance**: Automating interactions on platforms such as LinkedIn is subject to their respective Terms of Service and User Agreements (such as LinkedIn User Agreement Section 8.2). All automation workflows provided here are intended for personal developer experimentation, local workflow assistance, and research. Users are solely responsible for adhering to platform guidelines, respecting rate limits, and maintaining personal oversight (human-in-the-loop) during application submissions.
+> - **Quality Over Spam**: The core mission of this project is **deep resume customization and authentic relevance** — ensuring every application submitted is genuinely tailored to the job description, rather than blasting generic, high-volume spam.
 
 ---
 
 ## 📋 Table of Contents
+- [Compliance & Ethical Use](#️-platform-compliance-ethical-use--terms-of-service)
 - [Architecture Overview](#-architecture-overview)
 - [3-Phase Pipeline Architecture](#-3-phase-pipeline-architecture)
-  - [Phase 1: LinkedIn Recruiter Feed & HR Cold Outreach](#phase-1-linkedin-recruiter-feed--hr-cold-outreach)
-  - [Phase 2: Sequential Multi-Board Browser Auto-Apply](#phase-2-sequential-multi-board-browser-auto-apply)
-  - [Phase 3: Global Career Sites & Connector Jobs](#phase-3-global-career-sites--connector-jobs)
+  - [Phase 1: Recruiter Opportunity Discovery & Outreach Workflow](#phase-1-recruiter-opportunity-discovery--outreach-workflow)
+  - [Phase 2: Multi-Board Application Workflow Automation](#phase-2-multi-board-application-workflow-automation)
+  - [Phase 3: Global Career Sites & Connector Ingestion](#phase-3-global-career-sites--connector-ingestion)
 - [Multi-Candidate Profile Architecture](#-multi-candidate-profile-architecture)
-- [Browser Auto-Apply Engine (CDP Port 9222)](#-browser-auto-apply-engine-cdp-port-9222)
+- [Browser Workflow Engine (CDP Port 9222)](#-browser-workflow-engine-cdp-port-9222)
 - [AI Engine & 429 Rate Limit Resilience](#-ai-engine--429-rate-limit-resilience)
 - [Quick Start & Setup](#-quick-start--setup)
 - [CLI Command-Line Interface](#-cli-command-line-interface)
@@ -34,15 +45,16 @@
             ↓                         ↓                         ↓
  ┌──────────────────────┐  ┌──────────────────────┐  ┌──────────────────────┐
  │       PHASE 1        │  │       PHASE 2        │  │       PHASE 3        │
- │ LinkedIn Feed & HR   │  │ Multi-Board Browser  │  │ Global Career Sites  │
- │ Cold Email Outreach  │  │ Auto-Apply (CDP 9222)│  │ & Connectors (Excel) │
+ │ Recruiter Discovery  │  │ Multi-Board Workflow │  │ Global Career Sites  │
+ │ & Resume Outreach    │  │ Automation (CDP 9222)│  │ & Connectors (Excel) │
  └──────────┬───────────┘  └──────────┬───────────┘  └──────────┬───────────┘
             │                         │                         │
-            ├► Post Scraper           ├► LinkedIn Easy Apply    ├► MNC / Startup
-            ├► Email & DNS Verifier   ├► Y Combinator Startup   │  Excel Crawler
-            ├► Tailored ATS PDF       ├► Hirist Tech Feed       ├► Direct Apply Forms
-            ├► Gemini Email Pitch     ├► Cutshort Matching Jobs ├► Form Self-Healer
-            └► Gmail SMTP Send        └► (Optional) Indeed/Well └► Application Tracking
+            ├► Hiring Post Feed       ├► LinkedIn Easy Apply    ├► MNC / Startup
+            ├► Recruiter DNS Check    │  Workflow Assistant     │  Directory Crawler
+            ├► Tailored ATS PDF       ├► Y Combinator Startup   ├► ATS Direct Forms
+            ├► Gemini Pitch Note      ├► Hirist Tech Feed       ├► Form Self-Healer
+            └► Gmail SMTP Dispatch    ├► Cutshort Matching Jobs └► Delivery Tracker
+                                      └► (Optional) Indeed/Well
                                       │
                                       ▼
                         Shared Deduplication Engine
@@ -56,37 +68,37 @@
 
 ## 🚀 3-Phase Pipeline Architecture
 
-### Phase 1: LinkedIn Recruiter Feed & HR Cold Outreach
-- **Live Feed Scraping**: Scans active LinkedIn recruiter posts matching target engineering keywords (Java, Spring Boot, Backend, Full Stack, Python, AI Agents) for 0–2 years experience.
-- **Email Extraction & DNS/MX Validation**: Parses recruiter inboxes directly from post copy; generates and tests candidate corporate formats (`hr@...`, `talent@...`, `careers@...`) via live DNS queries to eliminate bouncebacks.
-- **ATS Tailored PDF Generation**: Dynamically formats customized, ATS-friendly 1-page PDF resumes using ReportLab based on extracted job context.
-- **Gemini Cold Email Drafting**: Drafts persuasive, role-tailored emails highlighting matching competencies and immediate joiner status.
-- **Direct SMTP Dispatch**: Sends applications with tailored PDF attached via authenticated Gmail SSL SMTP, carbon-copying the candidate.
+### Phase 1: Recruiter Opportunity Discovery & Outreach Workflow
+- **Hiring Post Discovery**: Identifies publicly posted recruiter updates matching target tech stacks (Java, Spring Boot, Backend, Full Stack, Python, AI Agents) with strict 0–2 years experience criteria.
+- **Email Extraction & DNS/MX Validation**: Parses recruiter contact inboxes directly from post copy; generates and tests candidate corporate formats (`hr@...`, `talent@...`, `careers@...`) via live DNS queries to eliminate bouncebacks.
+- **ATS Tailored PDF Generation**: Dynamically formats customized, ATS-friendly 1-page PDF resumes using ReportLab based on extracted job requirements.
+- **Gemini Outreach Drafting**: Drafts persuasive, role-tailored introduction notes highlighting matching competencies and immediate availability.
+- **Direct SMTP Dispatch**: Sends tailored applications with PDF attached via authenticated Gmail SSL SMTP, carbon-copying the candidate.
 - **Outreach Reporting**: Compiles and emails a formatted `.xlsx` summary report to the candidate upon phase completion.
 
-### Phase 2: Sequential Multi-Board Browser Auto-Apply
-Executes real browser automation across top job boards via a single Google Chrome instance on Chrome DevTools Protocol (`CDP Port 9222`):
-- **LinkedIn Easy Apply Browser Agent**:
-  - **All-India Geolocation**: Binds queries to `geoId=102713980` to prevent queries from defaulting to localized city IP radiuses.
+### Phase 2: Multi-Board Application Workflow Automation
+Assists job seekers by automating repetitive form navigation and questionnaire drafting across top job portals via the candidate's existing Google Chrome instance on Chrome DevTools Protocol (`CDP Port 9222`):
+- **LinkedIn Easy Apply Workflow Assistant**:
+  - **All-India Geolocation**: Binds search queries to `geoId=102713980` to prevent queries from defaulting to localized city IP radiuses.
   - **Tiered Timeframe Progression**: First evaluates the **Past 24 Hours** (`f_TPR=r86400`); if zero jobs exist on Page 1, gracefully expands to **Past Week** (`f_TPR=r604800`) with `f_AL=true` (Easy Apply filter).
   - **Modern 2026 Dialog Compatibility**: Accurately targets accessible `div[role="dialog"]` and `div[aria-modal="true"]` modal trees, overcoming hashed/obfuscated CSS classes.
-  - **Multi-Step Form Handling**:
+  - **Multi-Step Form Assistance**:
     1. *Contact Information*: Verifies pre-filled email, country code (`+91`), and mobile number.
-    2. *Resume Selection*: Selects the topmost tailored resume radio button or uploads the latest generated PDF.
+    2. *Resume Selection*: Selects the topmost tailored resume radio button or uploads the latest generated ATS PDF.
     3. *Intelligent Questionnaire Answering*: Solves multi-choice, radio groups, and text fields according to candidate profile rules (0–2 years experience $\rightarrow$ Yes, 6-day work from office $\rightarrow$ Yes, face-to-face interview $\rightarrow$ Yes, expected CTC $\rightarrow$ 800000, notice period $\rightarrow$ 0 / Immediate).
     4. *Review & Submit*: Clicks through Review $\rightarrow$ Submits Application $\rightarrow$ Dismisses post-submission confirmation modals ("Application sent", "Done", $\times$).
-- **Y Combinator / Work at a Startup Agent**:
+- **Y Combinator / Work at a Startup Assistant**:
   - Filters high-growth startup engineering roles matching 0–2 yrs experience.
   - Drafts and injects bespoke founder pitch notes emphasizing scalability and AI automation.
-- **Hirist Tech Browser Agent**:
-  - Automates applications across matched feed URLs (`https://www.hirist.tech/jobfeed?minexp=0&maxexp=1&sort=date&posting=2`).
-- **Cutshort Browser Agent**:
+- **Hirist Tech Workflow Assistant**:
+  - Automates application flows across matched feed URLs (`https://www.hirist.tech/jobfeed?minexp=0&maxexp=1&sort=date&posting=2`).
+- **Cutshort Workflow Assistant**:
   - Configures 0–2 years experience and 1-day hiring activity filters, applying directly to verified engineering roles.
-- **(Optional) Indeed & Wellfound Agents**: Can be enabled on demand.
+- **(Optional) Indeed & Wellfound Assistants**: Can be enabled on demand.
 
-### Phase 3: Global Career Sites & Connector Jobs
+### Phase 3: Global Career Sites & Connector Ingestion
 - **Spreadsheet-Driven Ingestion**: Crawls career URLs from Excel / CSV spreadsheets across global startups, MNCs, and aggregators.
-- **Connector Job Auto-Apply**: Detects supported ATS systems (Greenhouse, Lever, Ashby, Workday) and automatically fills standard application fields with self-healing validation checks.
+- **Connector Job Workflow**: Detects supported ATS systems (Greenhouse, Lever, Ashby, Workday) and automatically fills standard application fields with self-healing validation checks.
 
 ---
 
@@ -129,18 +141,18 @@ Manage multiple job seekers dynamically without altering source code. Profiles a
 
 ---
 
-## 🌐 Browser Auto-Apply Engine (CDP Port 9222)
+## 🌐 Browser Workflow Engine (CDP Port 9222)
 
-The agent connects to a real, authenticated Google Chrome or Microsoft Edge browser session via remote debugging:
+The platform connects to a real, authenticated Google Chrome or Microsoft Edge browser session via remote debugging:
 
 1. **Launch Chrome with Remote Debugging Enabled**:
    ```powershell
    & "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="C:\Project\AI-Job-Agent\chrome_profile"
    ```
 2. **Log into Target Portals Once**:
-   Log into your LinkedIn, Cutshort, Hirist, and Y Combinator accounts in this browser instance. Cookies and sessions persist indefinitely in `chrome_profile/`.
-3. **Agent Lifecycle**:
-   The agent attaches to CDP port 9222, executes queries, fills forms, submits applications, and disconnects cleanly **without closing or terminating your browser window**.
+   Log into your accounts in this browser instance. Cookies and sessions persist indefinitely in `chrome_profile/`.
+3. **Assisted Workflow Lifecycle**:
+   The agent attaches to CDP port 9222, executes search queries, populates pre-configured candidate details, selects ATS-tailored resumes, and completes application steps with high fidelity — cleanly disconnecting **without closing or terminating your personal browser session**.
 
 ---
 
@@ -212,8 +224,8 @@ python scripts/run_agent.py --candidate kamal
 python scripts/run_agent.py --candidates kamal srinivas
 
 # Phase Selection Overrides
-python scripts/run_agent.py --phase 1                # Phase 1 only (LinkedIn HR Outreach)
-python scripts/run_agent.py --phase 2                # Phase 2 only (Browser Auto-Apply)
+python scripts/run_agent.py --phase 1                # Phase 1 only (Recruiter Outreach & Tailored Resume)
+python scripts/run_agent.py --phase 2                # Phase 2 only (Browser Application Workflow)
 python scripts/run_agent.py --phase 3                # Phase 3 only (Global Career Sites)
 python scripts/run_agent.py --phases 1 2             # Run Phase 1 and 2
 python scripts/run_agent.py --skip-phase 1           # Skip Phase 1
@@ -237,9 +249,9 @@ python scripts/run_agent.py --phase 3 --country india --careers-excel "Careers E
 
 | Environment Variable / Setting | Default | Description |
 |---|---|---|
-| `ENABLE_PHASE_1` | `true` | Enables LinkedIn Recruiter Feed scanning & HR cold outreach |
-| `ENABLE_PHASE_2` | `true` | Enables Multi-Board Browser Auto-Apply via CDP |
-| `ENABLE_PHASE_3` | `false` | Enables Global Career Sites & Connector Jobs |
+| `ENABLE_PHASE_1` | `true` | Enables Recruiter Feed scanning & tailored resume outreach |
+| `ENABLE_PHASE_2` | `true` | Enables Multi-Board Application Workflow Automation via CDP |
+| `ENABLE_PHASE_3` | `false` | Enables Global Career Sites & Connector Ingestion |
 | `GEMINI_MODEL` | `gemini-3.6-flash` | Primary Gemini model (auto-fails over to `gemini-flash-lite-latest`) |
 | `GEMINI_API_KEY` | - | Primary Google Gemini API Key |
 | `GMAIL_APP_PASSWORD` | - | Google 16-character App Password for SMTP |
