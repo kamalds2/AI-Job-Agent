@@ -15,9 +15,16 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import desc, func
+from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session
 
+from app.config.candidates import (
+    CandidateProfile,
+    get_active_candidate,
+    get_candidate_profile,
+    list_candidates,
+    set_active_candidate,
+)
 from app.config.settings import (
     BASE_DIR,
     CANDIDATE_EMAIL,
@@ -95,21 +102,90 @@ class AgentProcessManager:
         return False
 
 
+class CandidateSelectRequest(BaseModel):
+    candidate_id: str
+
+
 class TriggerRequest(BaseModel):
-    action: str = "browser_agent"  # browser_agent | full_pipeline | aggregator | recruiter
+    action: str = "browser_agent"  # browser_agent | full_pipeline | aggregator | recruiter | career_sites
     target_count: int = 5
     dry_run: bool = False
     portals: Optional[List[str]] = None  # ['linkedin', 'ycombinator', 'hirist', 'cutshort', 'indeed']
+    candidate_id: Optional[str] = None
+
+
+def _candidate_to_dict(cand: CandidateProfile) -> Dict[str, Any]:
+    return {
+        "id": cand.id,
+        "name": cand.name,
+        "first_name": cand.first_name,
+        "last_name": cand.last_name,
+        "phone": cand.phone,
+        "email": cand.email,
+        "location": cand.location,
+        "target_locations": getattr(cand, "target_locations", []),
+        "experience_years": cand.experience_years,
+        "experience_years_numeric": getattr(cand, "experience_years_numeric", 1.0),
+        "current_ctc": cand.current_ctc,
+        "expected_ctc": cand.expected_ctc,
+        "notice_period": cand.notice_period,
+        "browser": getattr(cand, "browser", "chrome"),
+        "target_roles": cand.target_roles,
+        "skills": cand.skills,
+        "master_resume_path": str(cand.master_resume_path),
+    }
+
+
+def _get_candidate_filter_expressions(cand: CandidateProfile):
+    role_patterns = [r.strip() for r in cand.target_roles if r.strip()]
+    title_conditions = [Job.title.ilike(f"%{r[:12]}%") for r in role_patterns[:15]]
+    note_conditions = [
+        Application.notes.ilike(f"%{cand.id}%"),
+        Application.notes.ilike(f"%{cand.first_name}%"),
+        Application.notes.ilike(f"%{cand.name}%"),
+    ]
+    cand_app_filter = or_(*title_conditions, *note_conditions) if (title_conditions or note_conditions) else None
+    cand_job_filter = or_(*title_conditions) if title_conditions else None
+    return cand_app_filter, cand_job_filter
+
+
+# ── 0. Candidate Management Endpoints ────────────────────────────────
+@router.get("/candidates")
+def get_kknn_candidates():
+    """Returns all available candidate profiles and the active candidate ID."""
+    active = get_active_candidate()
+    candidates = list_candidates()
+    return {
+        "active_candidate_id": active.id,
+        "active_candidate": _candidate_to_dict(active),
+        "candidates": [_candidate_to_dict(c) for c in candidates],
+    }
+
+
+@router.post("/candidates/select")
+def select_kknn_candidate(req: CandidateSelectRequest):
+    """Switches the active candidate for the dashboard and agent runtime."""
+    try:
+        profile = set_active_candidate(req.candidate_id)
+        return {
+            "status": "success",
+            "active_candidate_id": profile.id,
+            "candidate": _candidate_to_dict(profile),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 # ── 1. Consolidated Analytics & Stats Endpoint ───────────────────────
 @router.get("/stats")
 def get_kknn_dashboard_stats(
     timeframe: str = Query("all", pattern="^(all|today|week|month)$"),
+    candidate_id: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
     """
-    Returns daily, weekly, monthly, and all-time analytics for KKNN dashboard.
+    Returns daily, weekly, monthly, and all-time analytics for KKNN dashboard,
+    filtered dynamically by the selected candidate.
     """
     now = datetime.utcnow()
     filter_start = None
@@ -121,9 +197,26 @@ def get_kknn_dashboard_stats(
     elif timeframe == "month":
         filter_start = now - timedelta(days=30)
 
+    # Resolve candidate profile
+    target_cand: Optional[CandidateProfile] = None
+    if candidate_id and candidate_id.lower() != "all":
+        try:
+            target_cand = get_candidate_profile(candidate_id)
+        except Exception:
+            target_cand = get_active_candidate()
+    else:
+        target_cand = get_active_candidate()
+
+    cand_app_filter, cand_job_filter = _get_candidate_filter_expressions(target_cand) if (target_cand and candidate_id != "all") else (None, None)
+
     # Base queries
-    app_query = db.query(Application)
+    app_query = db.query(Application).join(Job, Application.job_id == Job.id)
     job_query = db.query(Job)
+
+    if cand_app_filter is not None:
+        app_query = app_query.filter(cand_app_filter)
+    if cand_job_filter is not None:
+        job_query = job_query.filter(cand_job_filter)
 
     if filter_start:
         app_query = app_query.filter(Application.created_at >= filter_start)
@@ -136,7 +229,10 @@ def get_kknn_dashboard_stats(
 
     total_jobs_scanned = job_query.count()
     qualified_jobs = job_query.filter(Job.match_score >= 65).count()
-    avg_score_res = db.query(func.avg(Job.match_score)).filter(Job.match_score > 0).scalar()
+    avg_score_q = db.query(func.avg(Job.match_score)).filter(Job.match_score > 0)
+    if cand_job_filter is not None:
+        avg_score_q = avg_score_q.filter(cand_job_filter)
+    avg_score_res = avg_score_q.scalar()
     avg_match_score = round(float(avg_score_res), 1) if avg_score_res else 84.5
 
     # Portal Breakdown
@@ -168,8 +264,11 @@ def get_kknn_dashboard_stats(
         else:
             portal_counts["api_aggregators"] += 1
 
-    # Recruiter emails count
-    emails_sent = db.query(Application).filter(Application.email_sent == True).count()
+    # Recruiter emails count for candidate
+    emails_q = db.query(Application).join(Job, Application.job_id == Job.id).filter(Application.email_sent == True)
+    if cand_app_filter is not None:
+        emails_q = emails_q.filter(cand_app_filter)
+    emails_sent = emails_q.count()
 
     # Score Distribution
     score_dist = {
@@ -185,28 +284,32 @@ def get_kknn_dashboard_stats(
         day_date = (now - timedelta(days=i)).date()
         day_start = datetime(day_date.year, day_date.month, day_date.day)
         day_end = day_start + timedelta(days=1)
-        count = db.query(Application).filter(
+        q = db.query(Application).join(Job, Application.job_id == Job.id).filter(
             Application.created_at >= day_start,
             Application.created_at < day_end,
-        ).count()
+        )
+        if cand_app_filter is not None:
+            q = q.filter(cand_app_filter)
+        count = q.count()
         daily_trends.append({
             "date": day_date.strftime("%b %d"),
             "applications": count,
         })
 
-    # Resumes and Reports on disk
-    resumes_count = len(list(Path(RESUMES_DIR).glob("**/*.pdf"))) if Path(RESUMES_DIR).exists() else 0
+    # Resumes count filtered for candidate
+    resumes_count = 0
+    if Path(RESUMES_DIR).exists():
+        cand_keywords = [target_cand.id.lower(), target_cand.first_name.lower(), target_cand.last_name.lower()]
+        if target_cand.id == "kamal":
+            cand_keywords.extend(["kamal", "linkedin", "cutshort", "hirist", "yc", "global_careers"])
+        for f in Path(RESUMES_DIR).glob("**/*.pdf"):
+            f_str = str(f).lower()
+            if any(k in f_str for k in cand_keywords if k):
+                resumes_count += 1
     reports_count = len(list(Path(REPORTS_DIR).glob("*.xlsx"))) if Path(REPORTS_DIR).exists() else 0
 
     return {
-        "candidate": {
-            "name": CANDIDATE_NAME,
-            "email": CANDIDATE_EMAIL,
-            "phone": CANDIDATE_PHONE,
-            "location": CANDIDATE_LOCATION,
-            "experience": CANDIDATE_EXPERIENCE_YEARS,
-            "target_roles": CANDIDATE_TARGET_ROLES[:6],
-        },
+        "candidate": _candidate_to_dict(target_cand),
         "timeframe": timeframe,
         "kpis": {
             "total_applications": total_applications,
@@ -234,14 +337,24 @@ def get_kknn_applications(
     portal: Optional[str] = None,
     status: Optional[str] = None,
     search: Optional[str] = None,
+    candidate_id: Optional[str] = None,
     page: int = Query(1, ge=1),
     limit: int = Query(25, ge=1, le=200),
     db: Session = Depends(get_db),
 ):
     """
-    Returns paginated, searchable, filterable job applications.
+    Returns paginated, searchable, filterable job applications for the candidate.
     """
     query = db.query(Application).join(Job, Application.job_id == Job.id).join(Company, Job.company_id == Company.id)
+
+    if candidate_id and candidate_id.lower() != "all":
+        try:
+            cand = get_candidate_profile(candidate_id)
+            cand_app_filter, _ = _get_candidate_filter_expressions(cand)
+            if cand_app_filter is not None:
+                query = query.filter(cand_app_filter)
+        except Exception:
+            pass
 
     if portal and portal.lower() != "all":
         query = query.filter(Application.application_method.ilike(f"%{portal}%"))
@@ -257,8 +370,11 @@ def get_kknn_applications(
             (Application.notes.ilike(search_pattern))
         )
 
+    page_num = page if isinstance(page, int) else int(getattr(page, "default", 1) or 1)
+    limit_num = limit if isinstance(limit, int) else int(getattr(limit, "default", 25) or 25)
+
     total_count = query.count()
-    apps = query.order_by(desc(Application.created_at)).offset((page - 1) * limit).limit(limit).all()
+    apps = query.order_by(desc(Application.created_at)).offset((page_num - 1) * limit_num).limit(limit_num).all()
 
     items = []
     for a in apps:
@@ -296,9 +412,9 @@ def get_kknn_applications(
 
     return {
         "total": total_count,
-        "page": page,
-        "limit": limit,
-        "total_pages": (total_count + limit - 1) // limit,
+        "page": page_num,
+        "limit": limit_num,
+        "total_pages": (total_count + limit_num - 1) // limit_num if limit_num > 0 else 1,
         "items": items,
     }
 
@@ -342,21 +458,36 @@ def list_kknn_reports():
 
 
 @router.get("/resumes")
-def list_kknn_resumes():
-    """Lists recent tailored ATS PDF resumes."""
+def list_kknn_resumes(candidate_id: Optional[str] = None):
+    """Lists recent tailored ATS PDF resumes filtered for the candidate."""
     resumes_dir = Path(RESUMES_DIR)
     resumes = []
     if resumes_dir.exists():
-        for file in sorted(resumes_dir.glob("**/*.pdf"), key=os.path.getmtime, reverse=True)[:50]:
+        keywords = []
+        if candidate_id and candidate_id.lower() != "all":
+            try:
+                c = get_candidate_profile(candidate_id)
+                keywords = [c.id.lower(), c.first_name.lower(), c.last_name.lower()]
+                if c.id == "kamal":
+                    keywords.extend(["kamal", "linkedin", "cutshort", "hirist", "yc", "global_careers"])
+            except Exception:
+                keywords = [candidate_id.lower()]
+
+        for file in sorted(resumes_dir.glob("**/*.pdf"), key=os.path.getmtime, reverse=True):
             rel_path = file.relative_to(resumes_dir)
+            rel_path_str = str(rel_path).replace("\\", "/")
+            if keywords and not any(k in rel_path_str.lower() for k in keywords if k):
+                continue
             stat = file.stat()
             resumes.append({
                 "filename": file.name,
-                "rel_path": str(rel_path).replace("\\", "/"),
+                "rel_path": rel_path_str,
                 "size_kb": round(stat.st_size / 1024, 1),
                 "created_at": datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
-                "download_url": f"/download/resumes/{str(rel_path).replace(chr(92), '/')}",
+                "download_url": f"/download/resumes/{rel_path_str}",
             })
+            if len(resumes) >= 50:
+                break
     return resumes
 
 
@@ -375,11 +506,20 @@ async def trigger_kknn_agent(
             detail="An agent process is already running. Please wait for it to finish or stop it.",
         )
 
+    # If candidate specified, switch active candidate
+    if req.candidate_id:
+        try:
+            set_active_candidate(req.candidate_id)
+        except Exception as ce:
+            logger.warning(f"Could not switch candidate to {req.candidate_id}: {ce}")
+
     python_executable = sys.executable or (BASE_DIR / ".venv" / "Scripts" / "python.exe")
 
     if req.action == "browser_agent":
         script_path = BASE_DIR / "scripts" / "run_sequential_browser_agents.py"
         cmd = [str(python_executable), str(script_path), "--target", str(req.target_count)]
+        if req.candidate_id:
+            cmd.extend(["--candidate", req.candidate_id])
         if req.dry_run:
             cmd.append("--dry-run")
         if req.portals:
@@ -393,6 +533,8 @@ async def trigger_kknn_agent(
     elif req.action == "full_pipeline":
         script_path = BASE_DIR / "scripts" / "run_agent.py"
         cmd = [str(python_executable), str(script_path), "--target", str(req.target_count)]
+        if req.candidate_id:
+            cmd.extend(["--candidate", req.candidate_id])
         if req.dry_run:
             cmd.append("--dry-run")
         if req.portals:
@@ -403,6 +545,8 @@ async def trigger_kknn_agent(
     else:
         script_path = BASE_DIR / "scripts" / "run_agent.py"
         cmd = [str(python_executable), str(script_path), "--target", str(req.target_count)]
+        if req.candidate_id:
+            cmd.extend(["--candidate", req.candidate_id])
         if req.dry_run:
             cmd.append("--dry-run")
         if req.portals:

@@ -413,6 +413,17 @@ def set_active_candidate(candidate_id_or_profile: Union[str, CandidateProfile]) 
         settings.BROWSER_EXECUTABLE_PATH = profile.browser_executable_path
         settings.BROWSER_USER_DATA_DIR = profile.browser_user_data_dir
 
+    # Persist active candidate to candidates.json if exists
+    if CANDIDATES_JSON_PATH.exists():
+        try:
+            with open(CANDIDATES_JSON_PATH, "r", encoding="utf-8") as f:
+                cdata = json.load(f)
+            cdata["active_candidate"] = profile.id
+            with open(CANDIDATES_JSON_PATH, "w", encoding="utf-8") as f:
+                json.dump(cdata, f, indent=2)
+        except Exception as e:
+            logger.debug(f"Could not persist active_candidate to candidates.json: {e}")
+
     logger.info(
         f"🎯 Active candidate switched to: [{profile.id.upper()}] {profile.name} "
         f"({profile.experience_years}) | Browser: {profile.browser_name.upper()} | Resume: {profile.master_resume_path}"
