@@ -116,8 +116,8 @@ Manage multiple job seekers dynamically without altering source code. Profiles a
       "first_name": "Kamal",
       "last_name": "Doddi",
       "browser": "chrome",
-      "phone": "+91-9398872099",
-      "email": "kamalkumar.doddi@gmail.com",
+      "phone": "+91-XXXXXXXXXX",
+      "email": "your_email@gmail.com",
       "gmail_app_password": "your_app_password",
       "location": "Hyderabad, India",
       "experience_years": "0-2 years",
@@ -195,7 +195,7 @@ GEMINI_API_KEY=your_gemini_api_key
 GEMINI_MODEL=gemini-3.6-flash
 
 # Active Candidate SMTP Credentials
-EMAIL_ADDRESS=kamalkumar.doddi@gmail.com
+EMAIL_ADDRESS=your_email@gmail.com
 GMAIL_APP_PASSWORD=your_16_char_google_app_password
 
 # Phase Configuration Defaults
