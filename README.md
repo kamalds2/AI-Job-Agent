@@ -1,154 +1,261 @@
 # 🤖 AI Job Agent (Autonomous 24/7 Career Automation)
 
-> **Autonomous AI-powered job search and auto-apply agent** — scrapes 14 job sources (including ATS APIs and daily LinkedIn hiring posts), scores jobs with **Google Gemini 3.6 Flash** against your resume with strict 0–2 years experience filtering, generates tailored PDF resumes via ReportLab, auto-submits to ATS platforms (Greenhouse, Lever, Ashby), verifies and sends cold emails to verified HR inboxes via Gmail API, and runs automatically 24/7 every 6 hours.
+> **Autonomous AI-powered multi-candidate job search, auto-apply, and outreach platform** — orchestrated across 3 execution phases: real-time LinkedIn recruiter post scanning & cold email outreach, multi-board browser auto-apply on live Chrome via CDP (LinkedIn Easy Apply, Y Combinator, Hirist, Cutshort), and spreadsheet-driven global career site crawler. Powered by **Google Gemini** with intelligent sliding-window rate limiting, zero-delay 429 model failover, and ATS-tailored resume generation.
 
 ---
 
-## ⚡ Key Features
-
-- **🌐 14 Multi-Tier Job Connectors**:
-  - Direct ATS APIs (Greenhouse, Lever, Ashby) across 50+ tech companies.
-  - **LinkedIn Hiring Posts Scraper** (`linkedin_posts`) for direct recruiter posts with email IDs.
-  - **YCombinator / Hacker News** ("Who is Hiring" + Job Stories with contact email parser).
-  - Aggregators: Adzuna (India), RemoteOK, Wellfound, WeWorkRemotely, Remotive, Himalayas, Naukri, Arbeitnow, Tier 5 Careers.
-- **🧠 Google Gemini 3.6 Flash Scoring**:
-  - Scores job descriptions (0–100) with detailed match breakdown and missing skills.
-  - **Strict 0–2 Years Experience Target**: Excludes senior/lead/director roles (>2–3+ yrs) and focuses on Junior, Associate, Entry-Level, and Early Career Backend/Java/Python/AI positions.
-- **📄 ATS Tailored PDF Resume Generation**:
-  - Uses ReportLab to generate customized, ATS-compliant PDF resumes tailored to the matched job description.
-- **📧 Smart Multi-TLD HR Email Discovery & Live DNS Validation**:
-  - Prioritizes explicit recruiter emails extracted from JDs and LinkedIn posts.
-  - Generates verified candidates: `hr@company.com`, `hr@company.in`, `hr@company.co`, `careers@...`, `talent@...`.
-  - **DNS/MX Record Validation**: Tests recipient domains before queuing to ensure zero bounced emails.
-- **📬 Automated Applications**:
-  - Direct API submission for Greenhouse, Lever, and Ashby jobs.
-  - Direct email outreach with resume attached via authenticated **Gmail OAuth2 API**.
-- **⏰ 24/7 Fixed 6-Hour Cron Scheduler**:
-  - Automatically triggers at **06:00 AM, 12:00 PM (Noon), 06:00 PM, and 12:00 AM (Midnight) IST**.
-- **📊 Daily Excel Reporting**:
-  - Produces formatted `.xlsx` reports detailing fetched jobs, scores, application statuses, and links.
+## 📋 Table of Contents
+- [Architecture Overview](#-architecture-overview)
+- [3-Phase Pipeline Architecture](#-3-phase-pipeline-architecture)
+  - [Phase 1: LinkedIn Recruiter Feed & HR Cold Outreach](#phase-1-linkedin-recruiter-feed--hr-cold-outreach)
+  - [Phase 2: Sequential Multi-Board Browser Auto-Apply](#phase-2-sequential-multi-board-browser-auto-apply)
+  - [Phase 3: Global Career Sites & Connector Jobs](#phase-3-global-career-sites--connector-jobs)
+- [Multi-Candidate Profile Architecture](#-multi-candidate-profile-architecture)
+- [Browser Auto-Apply Engine (CDP Port 9222)](#-browser-auto-apply-engine-cdp-port-9222)
+- [AI Engine & 429 Rate Limit Resilience](#-ai-engine--429-rate-limit-resilience)
+- [Quick Start & Setup](#-quick-start--setup)
+- [CLI Command-Line Interface](#-cli-command-line-interface)
+- [Configuration Reference](#-configuration-reference)
+- [Deduplication & Excel Reporting](#-deduplication--excel-reporting)
 
 ---
 
-## 🏗️ Architecture
+## 🏗️ Architecture Overview
 
 ```
-                 APScheduler Cron (06:00, 12:00, 18:00, 00:00 IST)
+                        APScheduler / Manual CLI Trigger
                                       ↓
-  ┌────────────────────────────────────────────────────────────────────────┐
-  │                         LangGraph Pipeline                             │
-  │                                                                        │
-  │  1. Search ────► 2. Score ────► 3. Resume ────► 4. Apply / Outreach    │
-  │      ↓                ↓              ↓                   ↓             │
-  │  14 Connectors   Gemini Flash   Tailored PDF      • Direct ATS Form    │
-  │  (ATS, Posts,    (0-2 Yrs)      (ReportLab)       • Gmail OAuth2 to HR │
-  │   Aggregators)                                                         │
-  │                                                                        │
-  │  5. Report ────► END                                                   │
-  │      ↓                                                                 │
-  │  Daily Excel                                                           │
-  │  JobReport.xlsx                                                        │
-  └────────────────────────────────────────────────────────────────────────┘
+      ┌───────────────────────────────────────────────────────────────┐
+      │               Multi-Candidate Profile Switcher                │
+      │         (--candidate kamal / srinivas / --candidates ...)     │
+      └───────────────────────────────┬───────────────────────────────┘
+                                      │
+            ┌─────────────────────────┼─────────────────────────┐
+            ↓                         ↓                         ↓
+ ┌──────────────────────┐  ┌──────────────────────┐  ┌──────────────────────┐
+ │       PHASE 1        │  │       PHASE 2        │  │       PHASE 3        │
+ │ LinkedIn Feed & HR   │  │ Multi-Board Browser  │  │ Global Career Sites  │
+ │ Cold Email Outreach  │  │ Auto-Apply (CDP 9222)│  │ & Connectors (Excel) │
+ └──────────┬───────────┘  └──────────┬───────────┘  └──────────┬───────────┘
+            │                         │                         │
+            ├► Post Scraper           ├► LinkedIn Easy Apply    ├► MNC / Startup
+            ├► Email & DNS Verifier   ├► Y Combinator Startup   │  Excel Crawler
+            ├► Tailored ATS PDF       ├► Hirist Tech Feed       ├► Direct Apply Forms
+            ├► Gemini Email Pitch     ├► Cutshort Matching Jobs ├► Form Self-Healer
+            └► Gmail SMTP Send        └► (Optional) Indeed/Well └► Application Tracking
+                                      │
+                                      ▼
+                        Shared Deduplication Engine
+                         (data/applied_jobs.json)
+                                      ↓
+                        Consolidated Excel Report
+                        (reports/JobReport.xlsx)
 ```
 
 ---
 
-## 🔌 Job Sources (14 Active Connectors)
+## 🚀 3-Phase Pipeline Architecture
 
-| Connector | Type | Method | Description |
-|---|---|---|---|
-| **`greenhouse`** | Direct ATS | REST API | 15+ tech companies (Anthropic, OpenAI, Stripe, Figma, GitLab...) |
-| **`lever`** | Direct ATS | REST API | 15+ tech companies (Netflix, MongoDB, Vercel, Cloudflare, Postman...) |
-| **`ashby`** | Direct ATS | REST API | 15+ tech companies (Linear, Retool, Brex, Ramp, Mistral AI, Hex...) |
-| **`linkedin_posts`** | Social / Posts | Search Scraper | Recruiter hiring posts for 0-2 yrs with email IDs |
-| **`ycombinator`** | Startups / HN | Firebase & Scrape | HN Job stories + monthly "Who is Hiring" threads |
-| **`adzuna`** | Aggregator | REST API | India & Global tech jobs (Free API tier) |
-| **`wellfound`** | Startups | GraphQL / API | AngelList tech startup postings |
-| **`weworkremotely`** | Remote | RSS Feed | Remote developer & engineering roles |
-| **`remotive`** | Remote | REST API | Curated software developer listings |
-| **`arbeitnow`** | Tech Board | REST API | Tech & backend job feed |
-| **`remoteok`** | Remote | REST API | Global remote software engineer jobs |
-| **`himalayas`** | Remote | REST API | Tech & remote developer jobs |
-| **`naukri`** | India Board | REST / Feed | India-focused tech postings |
-| **`tier5_careers`** | Enterprise | Scrape / API | Direct enterprise career listings |
+### Phase 1: LinkedIn Recruiter Feed & HR Cold Outreach
+- **Live Feed Scraping**: Scans active LinkedIn recruiter posts matching target engineering keywords (Java, Spring Boot, Backend, Full Stack, Python, AI Agents) for 0–2 years experience.
+- **Email Extraction & DNS/MX Validation**: Parses recruiter inboxes directly from post copy; generates and tests candidate corporate formats (`hr@...`, `talent@...`, `careers@...`) via live DNS queries to eliminate bouncebacks.
+- **ATS Tailored PDF Generation**: Dynamically formats customized, ATS-friendly 1-page PDF resumes using ReportLab based on extracted job context.
+- **Gemini Cold Email Drafting**: Drafts persuasive, role-tailored emails highlighting matching competencies and immediate joiner status.
+- **Direct SMTP Dispatch**: Sends applications with tailored PDF attached via authenticated Gmail SSL SMTP, carbon-copying the candidate.
+- **Outreach Reporting**: Compiles and emails a formatted `.xlsx` summary report to the candidate upon phase completion.
+
+### Phase 2: Sequential Multi-Board Browser Auto-Apply
+Executes real browser automation across top job boards via a single Google Chrome instance on Chrome DevTools Protocol (`CDP Port 9222`):
+- **LinkedIn Easy Apply Browser Agent**:
+  - **All-India Geolocation**: Binds queries to `geoId=102713980` to prevent queries from defaulting to localized city IP radiuses.
+  - **Tiered Timeframe Progression**: First evaluates the **Past 24 Hours** (`f_TPR=r86400`); if zero jobs exist on Page 1, gracefully expands to **Past Week** (`f_TPR=r604800`) with `f_AL=true` (Easy Apply filter).
+  - **Modern 2026 Dialog Compatibility**: Accurately targets accessible `div[role="dialog"]` and `div[aria-modal="true"]` modal trees, overcoming hashed/obfuscated CSS classes.
+  - **Multi-Step Form Handling**:
+    1. *Contact Information*: Verifies pre-filled email, country code (`+91`), and mobile number.
+    2. *Resume Selection*: Selects the topmost tailored resume radio button or uploads the latest generated PDF.
+    3. *Intelligent Questionnaire Answering*: Solves multi-choice, radio groups, and text fields according to candidate profile rules (0–2 years experience $\rightarrow$ Yes, 6-day work from office $\rightarrow$ Yes, face-to-face interview $\rightarrow$ Yes, expected CTC $\rightarrow$ 800000, notice period $\rightarrow$ 0 / Immediate).
+    4. *Review & Submit*: Clicks through Review $\rightarrow$ Submits Application $\rightarrow$ Dismisses post-submission confirmation modals ("Application sent", "Done", $\times$).
+- **Y Combinator / Work at a Startup Agent**:
+  - Filters high-growth startup engineering roles matching 0–2 yrs experience.
+  - Drafts and injects bespoke founder pitch notes emphasizing scalability and AI automation.
+- **Hirist Tech Browser Agent**:
+  - Automates applications across matched feed URLs (`https://www.hirist.tech/jobfeed?minexp=0&maxexp=1&sort=date&posting=2`).
+- **Cutshort Browser Agent**:
+  - Configures 0–2 years experience and 1-day hiring activity filters, applying directly to verified engineering roles.
+- **(Optional) Indeed & Wellfound Agents**: Can be enabled on demand.
+
+### Phase 3: Global Career Sites & Connector Jobs
+- **Spreadsheet-Driven Ingestion**: Crawls career URLs from Excel / CSV spreadsheets across global startups, MNCs, and aggregators.
+- **Connector Job Auto-Apply**: Detects supported ATS systems (Greenhouse, Lever, Ashby, Workday) and automatically fills standard application fields with self-healing validation checks.
 
 ---
 
-## 🚀 Quick Start
+## 👥 Multi-Candidate Profile Architecture
 
-### 1. Clone & Set Up Python Environment
+Manage multiple job seekers dynamically without altering source code. Profiles are stored in `candidates.json`:
+
+```json
+{
+  "active_candidate": "kamal",
+  "candidates": {
+    "kamal": {
+      "id": "kamal",
+      "name": "Doddi Kamal Kumar",
+      "first_name": "Kamal",
+      "last_name": "Doddi",
+      "browser": "chrome",
+      "phone": "+91-9398872099",
+      "email": "kamalkumar.doddi@gmail.com",
+      "gmail_app_password": "your_app_password",
+      "location": "Hyderabad, India",
+      "experience_years": "0-2 years",
+      "experience_years_numeric": 1.5,
+      "current_ctc": "Fresher / 0 LPA",
+      "expected_ctc": "8-12 LPA",
+      "notice_period": "Immediate",
+      "master_resume_path": "resumes/kamal/Kamal_Kumar_Java_AI_Developer_ATS.pdf",
+      "target_roles": [
+        "Junior Java Developer",
+        "Associate Software Engineer",
+        "Java Developer",
+        "Backend Developer",
+        "Spring Boot Developer"
+      ],
+      "skills": ["Java", "Spring Boot", "Microservices", "Python", "FastAPI", "AWS", "Docker", "AI Agents"]
+    }
+  }
+}
+```
+
+---
+
+## 🌐 Browser Auto-Apply Engine (CDP Port 9222)
+
+The agent connects to a real, authenticated Google Chrome or Microsoft Edge browser session via remote debugging:
+
+1. **Launch Chrome with Remote Debugging Enabled**:
+   ```powershell
+   & "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="C:\Project\AI-Job-Agent\chrome_profile"
+   ```
+2. **Log into Target Portals Once**:
+   Log into your LinkedIn, Cutshort, Hirist, and Y Combinator accounts in this browser instance. Cookies and sessions persist indefinitely in `chrome_profile/`.
+3. **Agent Lifecycle**:
+   The agent attaches to CDP port 9222, executes queries, fills forms, submits applications, and disconnects cleanly **without closing or terminating your browser window**.
+
+---
+
+## 🧠 AI Engine & 429 Rate Limit Resilience
+
+The agent integrates a resilient `GeminiClient` with production-grade throttling and failover:
+
+- **Sliding-Window Rate Limiter**: Enforces a minimum interval of 4.5 seconds between consecutive API calls and limits requests to a maximum of 12 requests per rolling 60-second window, keeping usage strictly below Google's 15 RPM free-tier threshold.
+- **Instant Model Cooldown on 429**: When a preview model (`gemini-3.6-flash`) encounters an HTTP 429 rate limit:
+  1. The model is marked on cooldown for 180 seconds across all client instances.
+  2. The agent **immediately fails over** with zero delay to high-quota fallback models (`gemini-flash-lite-latest`, `gemini-2.0-flash`, `gemini-1.5-flash`).
+  3. Subsequent requests automatically skip the cooled-down model, eliminating 75-second stalling loops.
+- **Deterministic Template Fallback**: Guarantees zero application blocking even during network outages.
+
+---
+
+## ⚡ Quick Start & Setup
+
+### 1. Clone & Set Up Virtual Environment
 ```bash
 git clone https://github.com/kamalds2/AI-Job-Agent.git
 cd AI-Job-Agent
 
-# Create virtual environment (Python 3.11+)
+# Create and activate virtual environment (Python 3.11+)
 python -m venv .venv
 .\.venv\Scripts\activate   # On Windows
 # source .venv/bin/activate # On Linux/macOS
 
 # Install dependencies
 pip install -r requirements.txt
+playwright install chromium
 ```
 
 ### 2. Configure Environment (`.env`)
-Create a `.env` file with your credentials:
+Create a `.env` file in the project root:
 ```ini
-# LLM Provider (Primary: Gemini)
+# LLM Configuration
 LLM_PROVIDER=gemini
 GEMINI_API_KEY=your_gemini_api_key
 GEMINI_MODEL=gemini-3.6-flash
 
-# Gmail SMTP (For sending cold outreach emails & tracking copies)
-EMAIL_ADDRESS=your_email@gmail.com
-GMAIL_APP_PASSWORD=your_16_char_app_password
+# Active Candidate SMTP Credentials
+EMAIL_ADDRESS=kamalkumar.doddi@gmail.com
+GMAIL_APP_PASSWORD=your_16_char_google_app_password
 
-# Adzuna API (Optional, for India search)
-ADZUNA_APP_ID=your_app_id
-ADZUNA_APP_KEY=your_app_key
-
-# Candidate Target Profile
-CANDIDATE_NAME="Kamal Kumar"
-CANDIDATE_PHONE="+91XXXXXXXXXX"
-CANDIDATE_EXPERIENCE_YEARS="0-2 years"
-```
-
-### 3. Initialize Database
-```bash
-python scripts/setup_db.py
-python scripts/check_system.py
-```
-
-### 4. Run the 24/7 Server or CLI Run
-```bash
-# Start 24/7 FastAPI Server with Background Scheduler:
-uvicorn main:app --host 0.0.0.0 --port 8000
-
-# OR trigger an on-demand full run via CLI:
-python scripts/run_agent.py
-
-# Test Gemini AI integration:
-python scripts/test_gemini.py
-
-# Refresh Gmail OAuth Token if needed:
-python scripts/setup_gmail_token.py
+# Phase Configuration Defaults
+ENABLE_PHASE_1=true
+ENABLE_PHASE_2=true
+ENABLE_PHASE_3=false
 ```
 
 ---
 
-## 🌐 API Reference (FastAPI)
+## 💻 CLI Command-Line Interface
 
-| Method | Endpoint | Description |
+`scripts/run_agent.py` provides complete control over candidates, phases, target counts, and portals:
+
+```bash
+# Run all enabled phases for default active candidate
+python scripts/run_agent.py
+
+# List all registered candidate profiles
+python scripts/run_agent.py --list-candidates
+
+# Run for a specific candidate
+python scripts/run_agent.py --candidate kamal
+
+# Run multiple candidates sequentially
+python scripts/run_agent.py --candidates kamal srinivas
+
+# Phase Selection Overrides
+python scripts/run_agent.py --phase 1                # Phase 1 only (LinkedIn HR Outreach)
+python scripts/run_agent.py --phase 2                # Phase 2 only (Browser Auto-Apply)
+python scripts/run_agent.py --phase 3                # Phase 3 only (Global Career Sites)
+python scripts/run_agent.py --phases 1 2             # Run Phase 1 and 2
+python scripts/run_agent.py --skip-phase 1           # Skip Phase 1
+
+# Phase 2 Portal Specifics & Targets
+python scripts/run_agent.py --phase 2 --target 5 --portals linkedin
+python scripts/run_agent.py --phase 2 --portals linkedin ycombinator hirist cutshort
+python scripts/run_agent.py --phase 2 --include-indeed
+
+# Safe Preview / Dry-Run Mode
+python scripts/run_agent.py --dry-run
+python scripts/run_agent.py --phase 2 --dry-run --target 2
+
+# Phase 3 Career Sites Filtered by Country
+python scripts/run_agent.py --phase 3 --country india --careers-excel "Careers Excel/Global_Tech_Careers.xlsx"
+```
+
+---
+
+## ⚙️ Configuration Reference
+
+| Environment Variable / Setting | Default | Description |
 |---|---|---|
-| `GET` | `/` | Health check, scheduler status, next scheduled run time |
-| `GET` | `/docs` | Interactive Swagger API documentation |
-| `POST` | `/agent/run` | Trigger an immediate manual agent execution |
-| `GET` | `/agent/status` | Current status of the agent pipeline and scheduler |
-| `GET` | `/jobs/` | List all discovered jobs (filterable by source, remote, etc.) |
-| `GET` | `/jobs/stats` | Aggregate database statistics (total, new, scored, qualified, applied) |
-| `GET` | `/jobs/qualified` | List top-scoring jobs matching the experience and skill criteria |
-| `GET` | `/applications/` | Application log history and delivery statuses |
+| `ENABLE_PHASE_1` | `true` | Enables LinkedIn Recruiter Feed scanning & HR cold outreach |
+| `ENABLE_PHASE_2` | `true` | Enables Multi-Board Browser Auto-Apply via CDP |
+| `ENABLE_PHASE_3` | `false` | Enables Global Career Sites & Connector Jobs |
+| `GEMINI_MODEL` | `gemini-3.6-flash` | Primary Gemini model (auto-fails over to `gemini-flash-lite-latest`) |
+| `GEMINI_API_KEY` | - | Primary Google Gemini API Key |
+| `GMAIL_APP_PASSWORD` | - | Google 16-character App Password for SMTP |
+| `MATCH_SCORE_THRESHOLD` | `70` | Minimum score required to trigger tailored resume & outreach |
+| `LOG_LEVEL` | `INFO` | Console & file logging verbosity (`DEBUG`, `INFO`, `WARNING`) |
+
+---
+
+## 📊 Deduplication & Excel Reporting
+
+- **Deduplication Engine (`data/applied_jobs.json`)**: Tracks every applied job URL, company name, role title, and timestamp. Prevents duplicate submissions across repeat executions.
+- **Excel Reporting (`reports/`)**: Automatically writes timestamped reports:
+  - `reports/Recruiter_HR_Report_YYYY-MM-DD.xlsx`: Recruiter contact details, post links, sent status, and DNS verification logs.
+  - `reports/JobReport.xlsx`: Comprehensive log of all discovered and submitted jobs.
 
 ---
 
 ## 📄 License
-MIT License. Created by [Kamal Kumar](https://github.com/kamalds2).
+MIT License. Developed and maintained by [Kamal Kumar](https://github.com/kamalds2).
