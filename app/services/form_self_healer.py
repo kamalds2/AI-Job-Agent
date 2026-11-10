@@ -15,6 +15,8 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from app.config.candidates import get_active_candidate
+
 logger = logging.getLogger(__name__)
 
 SCREENSHOTS_DIR = Path("screenshots/form_errors")
@@ -29,6 +31,7 @@ class FormSelfHealer:
         ".artdeco-inline-feedback__message",
         ".fb-form-element-label__error",
         "[aria-invalid='true']",
+        "[data-test-form-element-error='true']",
         "div.ia-Questions-itemError",
         "div.css-1h9q2w9",
         ".invalid-feedback",
@@ -118,6 +121,13 @@ class FormSelfHealer:
 
         logger.info(f"🛠️ [Self-Healer] Activating automated error recovery for Step {step_num} ({job_title})...")
 
+        candidate = get_active_candidate()
+        cand_phone = re.sub(r"[^\d]", "", candidate.phone)[-10:] if candidate.phone else "9398872099"
+        exp_lpa = "8"
+        exp_inr = "800000"
+        curr_lpa = "0"
+        curr_inr = "0"
+
         # 2. Find and heal erroneous inputs across main page and frames
         healed_count = 0
 
@@ -125,7 +135,10 @@ class FormSelfHealer:
             try:
                 # Find all inputs marked invalid or near error messages
                 invalid_inputs = await container.query_selector_all(
-                    "input[aria-invalid='true'], select[aria-invalid='true'], textarea[aria-invalid='true'], input.artdeco-inline-feedback--error, div.artdeco-inline-feedback--error input, div.ia-Questions-itemError input, div.ia-Questions-itemError select, [data-test-form-element-error='true'] input, [data-test-form-element-error='true'] select"
+                    "input[aria-invalid='true'], select[aria-invalid='true'], textarea[aria-invalid='true'], "
+                    "input.artdeco-inline-feedback--error, div.artdeco-inline-feedback--error input, "
+                    "div.ia-Questions-itemError input, div.ia-Questions-itemError select, "
+                    "[data-test-form-element-error='true'] input, [data-test-form-element-error='true'] select"
                 )
 
                 # Also find inputs that have sibling or parent error text
@@ -149,7 +162,7 @@ class FormSelfHealer:
                     inp_type = (await inp.get_attribute("type") or "text").lower()
                     current_val = (await inp.input_value()) if (tag_name == "input" or tag_name == "textarea") else ""
 
-                    # Get label / question text
+                    # Get label / question text and error text
                     id_attr = await inp.get_attribute("id") or ""
                     label_text = ""
                     if id_attr:
@@ -166,10 +179,32 @@ class FormSelfHealer:
                             }
                         """)
 
-                    q_lower = label_text.lower()
-                    logger.info(f"  🔍 [Self-Healer] Erroneous Field Detected: '{label_text}' (Current value: '{current_val}')")
+                    # Extract the specific error message text
+                    err_msg = await inp.evaluate("""
+                        (el) => {
+                            const p = el.closest('.fb-form-element, .artdeco-inline-feedback, .ia-Questions-item, div.artdeco-form__group, div');
+                            if (!p) return '';
+                            const errEl = p.querySelector('.artdeco-inline-feedback--error, .fb-form-element-label__error, [data-test-form-element-error="true"], span.artdeco-inline-feedback__message, [class*="error"]');
+                            return errEl ? errEl.innerText.trim() : '';
+                        }
+                    """)
 
-                    # HEALING RULE 1: Notice Period numeric constraint
+                    q_lower = label_text.lower()
+                    err_lower = err_msg.lower()
+                    logger.info(f"  🔍 [Self-Healer] Erroneous Field: '{label_text[:35]}' (Current: '{current_val}', Error: '{err_msg}')")
+
+                    requires_number = (
+                        inp_type == "number" or
+                        "whole number" in err_lower or
+                        "number" in err_lower or
+                        "integer" in err_lower or
+                        "decimal" in err_lower or
+                        "digit" in err_lower or
+                        "greater than" in err_lower
+                    )
+                    requires_string = "valid answer" in err_lower and not requires_number
+
+                    # HEALING RULE 1: Notice Period numeric or string constraint
                     if "notice" in q_lower or "how soon" in q_lower or "joining" in q_lower or "period" in q_lower:
                         if tag_name == "select":
                             options = await inp.query_selector_all("option")
@@ -181,78 +216,100 @@ class FormSelfHealer:
                                     await inp.evaluate("(el, val) => { el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }", o_val)
                                     break
                         else:
-                            # If question asks in days/months or number constraint, coerce to "0"
-                            new_val = "0"
+                            # If requires number or failed on text, default to "0" days
+                            new_val = "Immediate" if requires_string and current_val == "0" else "0"
+                            await inp.fill("")
                             await inp.fill(new_val)
-                            logger.info(f"  ✨ [Self-Healer] Corrected Notice Period '{current_val}' -> '{new_val}' (Numeric '0' days constraint satisfied)")
+                            await inp.dispatch_event("input")
+                            await inp.dispatch_event("change")
+                            logger.info(f"  ✨ [Self-Healer] Corrected Notice Period '{current_val}' -> '{new_val}'")
                         healed_count += 1
                         continue
 
-                    # HEALING RULE 2: Current CTC (1.4 LPA / 140000)
+                    # HEALING RULE 2: Current CTC
                     if "current" in q_lower and any(w in q_lower for w in ["salary", "ctc", "compensation", "package", "drawn", "earnings"]):
-                        if any(w in q_lower for w in ["in lakh", "in lpa", "in lac", "lpa", "lakhs", "lacs", "lac"]):
-                            new_val = "1.4"
+                        if any(w in q_lower for w in ["in lakh", "in lpa", "in lac", "lpa", "lakhs", "lacs", "lac"]) or "between" in err_lower:
+                            new_val = curr_lpa
                         elif any(w in q_lower for w in ["monthly", "per month"]):
                             new_val = "12000"
+                        elif requires_number or current_val.lower() in ("fresher", "0 lpa", ""):
+                            new_val = "0"
                         else:
-                            new_val = "140000"
+                            new_val = "0"
 
                         if tag_name == "select":
                             options = await inp.query_selector_all("option")
                             for opt in options:
                                 o_txt = (await opt.inner_text()).lower()
                                 o_val = await opt.get_attribute("value")
-                                if any(kw in o_txt for kw in ["1.4", "1-2", "0-2", "1 to 2", "less than 2", "< 2", "140000"]):
+                                if any(kw in o_txt for kw in ["0", "fresher", "1.4", "1-2", "less than 2", "< 2"]):
                                     await inp.select_option(value=o_val)
                                     await inp.evaluate("(el, val) => { el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }", o_val)
                                     break
                         else:
+                            await inp.fill("")
                             await inp.fill(new_val)
+                            await inp.dispatch_event("input")
+                            await inp.dispatch_event("change")
                         logger.info(f"  ✨ [Self-Healer] Corrected Current CTC '{current_val}' -> '{new_val}'")
                         healed_count += 1
                         continue
 
-                    # HEALING RULE 3: Expected CTC (5 LPA / 500000)
+                    # HEALING RULE 3: Expected CTC
                     if ("expected" in q_lower or "desired" in q_lower) and any(w in q_lower for w in ["salary", "ctc", "compensation", "package"]):
-                        if any(w in q_lower for w in ["in lakh", "in lpa", "in lac", "lpa", "lakhs", "lacs", "lac"]):
-                            new_val = "5"
+                        if any(w in q_lower for w in ["in lakh", "in lpa", "in lac", "lpa", "lakhs", "lacs", "lac"]) or "between" in err_lower:
+                            new_val = exp_lpa
                         elif any(w in q_lower for w in ["monthly", "per month"]):
-                            new_val = "40000"
+                            new_val = "65000"
+                        elif requires_number:
+                            # Must be clean integer digits only
+                            new_val = exp_inr
+                        elif requires_string and current_val == exp_inr:
+                            new_val = f"{exp_lpa} LPA"
                         else:
-                            new_val = "500000"
+                            new_val = exp_inr
 
                         if tag_name == "select":
                             options = await inp.query_selector_all("option")
                             for opt in options:
                                 o_txt = (await opt.inner_text()).lower()
                                 o_val = await opt.get_attribute("value")
-                                if any(kw in o_txt for kw in ["5", "5.0", "4-6", "4 to 6", "500000", "5 lpa"]):
+                                if any(kw in o_txt for kw in ["8", "8-12", "800000", "6-10", "500000"]):
                                     await inp.select_option(value=o_val)
                                     await inp.evaluate("(el, val) => { el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }", o_val)
                                     break
                         else:
+                            await inp.fill("")
                             await inp.fill(new_val)
+                            await inp.dispatch_event("input")
+                            await inp.dispatch_event("change")
                         logger.info(f"  ✨ [Self-Healer] Corrected Expected CTC '{current_val}' -> '{new_val}'")
                         healed_count += 1
                         continue
 
                     # HEALING RULE 4: General CTC / Salary constraint
                     if any(w in q_lower for w in ["salary", "ctc", "compensation", "package"]):
-                        if any(w in q_lower for w in ["in lakh", "in lpa", "in lac", "lpa", "lakhs", "lacs", "lac"]):
-                            new_val = "5"
+                        if any(w in q_lower for w in ["in lakh", "in lpa", "in lac", "lpa", "lakhs", "lacs", "lac"]) or "between" in err_lower:
+                            new_val = exp_lpa
+                        elif requires_number:
+                            new_val = exp_inr
                         else:
-                            new_val = "500000"
+                            new_val = exp_inr
+
                         if tag_name == "select":
                             options = await inp.query_selector_all("option")
                             for opt in options:
                                 o_txt = (await opt.inner_text()).lower()
                                 o_val = await opt.get_attribute("value")
-                                if any(kw in o_txt for kw in ["5", "5.0", "500000", "5 lpa"]):
+                                if any(kw in o_txt for kw in ["8", "800000", "500000"]):
                                     await inp.select_option(value=o_val)
                                     await inp.evaluate("(el, val) => { el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }", o_val)
                                     break
                         else:
+                            await inp.fill("")
                             await inp.fill(new_val)
+                            await inp.dispatch_event("input")
+                            await inp.dispatch_event("change")
                         logger.info(f"  ✨ [Self-Healer] Corrected General CTC '{current_val}' -> '{new_val}'")
                         healed_count += 1
                         continue
@@ -270,14 +327,24 @@ class FormSelfHealer:
                                     await inp.evaluate("(el, val) => { el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }", o_val)
                                     break
                         else:
+                            await inp.fill("")
                             await inp.fill(new_val)
+                            await inp.dispatch_event("input")
+                            await inp.dispatch_event("change")
                         logger.info(f"  ✨ [Self-Healer] Corrected Experience '{current_val}' -> '{new_val}'")
                         healed_count += 1
                         continue
 
                     # HEALING RULE 6: Phone / Mobile numbers
                     if "phone" in q_lower or "mobile" in q_lower or "contact" in q_lower or inp_type == "tel":
-                        new_val = "9398872099"
+                        new_val = cand_phone
+                        await inp.fill("")
+                        await inp.fill(new_val)
+                        await inp.dispatch_event("input")
+                        await inp.dispatch_event("change")
+                        logger.info(f"  ✨ [Self-Healer] Corrected Phone -> '{new_val}'")
+                        healed_count += 1
+                        continue
                         await inp.fill(new_val)
                         logger.info(f"  ✨ [Self-Healer] Corrected Phone -> '{new_val}'")
                         healed_count += 1
@@ -377,11 +444,13 @@ class FormSelfHealer:
                 logger.info("🧠 [Self-Healer] Invoking Gemini Vision Multimodal to analyze error screenshot...")
                 vision_prompt = (
                     f"Look at this screenshot of a job application form with validation errors for job '{job_title}' at '{company}'.\n"
-                    f"Candidate Profile: Doddi Kamal Kumar, 2 years experience Java/Spring Boot/Python, Current CTC: 1.4 LPA (140000 INR), Expected CTC: 5 LPA (500000 INR), Notice Period: 0 days (immediate joiner), Bachelor's degree, India citizen, Open to relocation/hybrid/remote.\n"
+                    f"Candidate Profile: {candidate.name}, {candidate.experience_years} experience {', '.join(candidate.skills[:5])}, "
+                    f"Current CTC: {candidate.current_ctc}, Expected CTC: {candidate.expected_ctc}, Notice Period: {candidate.notice_period}, "
+                    f"Phone: {cand_phone}, Location: {candidate.location}.\n"
                     f"Rules:\n"
                     f"- If question asks Notice Period in days or requires whole number -> 0\n"
-                    f"- If question asks Current CTC in lakhs -> 1.4, in raw integer -> 140000\n"
-                    f"- If question asks Expected CTC in lakhs -> 5, in raw integer -> 500000\n"
+                    f"- If question asks Current CTC in lakhs -> {curr_lpa}, in raw integer -> {curr_inr}\n"
+                    f"- If question asks Expected CTC in lakhs -> {exp_lpa}, in raw integer -> {exp_inr}\n"
                     f"- If radio or dropdown is missing selection -> select 'Yes' or appropriate option.\n"
                     f"Identify what exact values should be entered in the failing/red input fields.\n"
                     f"Return ONLY a JSON list of fixes: [{{\"field_text\": \"...\", \"fix_value\": \"...\"}}]"
