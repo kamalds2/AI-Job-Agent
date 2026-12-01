@@ -24,7 +24,7 @@ LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "gemini").lower()  # gemini | clau
 
 # ── Job Board Credentials ─────────────────────────────────
 JOB_BOARD_EMAIL: str = os.getenv("JOB_BOARD_EMAIL", "kamalkumar.doddi@gmail.com")
-JOB_BOARD_PASSWORD: str = os.getenv("JOB_BOARD_PASSWORD", "Dk@052001")
+JOB_BOARD_PASSWORD: str = os.getenv("JOB_BOARD_PASSWORD", "xxxx")
 
 # ── Agent Config ──────────────────────────────────────────
 MATCH_SCORE_THRESHOLD: int = int(os.getenv("MATCH_SCORE_THRESHOLD", "65"))
